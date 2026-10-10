@@ -33,3 +33,8 @@ def test_cli_new_creates_folder(tmp_path, capsys):
     out = capsys.readouterr().out.strip()
     assert out == "F-001-hello-dashboard"
     assert (tmp_path / out).is_dir()
+
+
+def test_next_id_counts_branch_ids(tmp_path):
+    (tmp_path / "F-001-a").mkdir()
+    assert next_feature_id(tmp_path, "b", extra_ids=["F-003-x", "feature-junk"]) == "F-004-b"

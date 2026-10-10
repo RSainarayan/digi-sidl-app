@@ -1,7 +1,7 @@
 # AI SDLC team — how to use it
 
 1. Start OmniRoute (`omniroute`) and make sure a provider is connected.
-2. In this folder run `powershell -File scripts/start-sdlc.ps1`.
+2. In this folder run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-sdlc.ps1`.
    It checks which models answer, maps Claude Code's haiku/sonnet/opus tiers to them for this window only,
    and starts the orchestrator. If OmniRoute is down it starts plain Claude Code instead.
 3. Type `/sdlc "<your requirement>"`. You will be asked to approve: new agents (A), requirements (B), design (C), merge (D).

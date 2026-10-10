@@ -101,9 +101,11 @@ which roles it skipped and why in `plan.md`.
   └─11. Orchestrator opens the PR (template links requirements + criteria) ⏸ GATE D: owner merges
 ```
 
-After **every** dispatch, the orchestrator sends the run's reported usage to
-the resource-manager, which appends a row to the ledger and checks the budget
-(§5.3).
+After **every** dispatch, the orchestrator records the run itself with
+`scripts/ledger.py record`, which appends the row and returns one exit code:
+0 ok, 2 invalid, 3 over budget (→ resource-manager cost report, §5.3),
+4 served model not allowed (stop). Recording is deterministic code, not an
+LLM relaying exit codes.
 
 ## 5. Interfaces
 

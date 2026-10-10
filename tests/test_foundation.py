@@ -9,7 +9,25 @@ LEDGER_HEADER = "timestamp,feature_id,task,agent,tier,model,served_model,via,bud
 
 def test_ledger_header_exact():
     lines = (ROOT / "docs" / "sdlc" / "token-ledger.csv").read_text(encoding="utf-8").splitlines()
-    assert lines == [LEDGER_HEADER]
+    assert lines[0] == LEDGER_HEADER  # rows appended by the team must not fail CI
+
+
+def test_launch_docs_bypass_execution_policy():
+    for f in ("CLAUDE.md", "docs/sdlc/README.md"):
+        text = (ROOT / f).read_text(encoding="utf-8")
+        assert "-ExecutionPolicy Bypass -File scripts/start-sdlc.ps1" in text
+
+
+def test_launcher_never_forwards_anthropic_api_key():
+    text = (ROOT / "scripts" / "start-sdlc.ps1").read_text(encoding="utf-8")
+    assert 'Remove-Item "env:ANTHROPIC_API_KEY"' in text
+
+
+def test_orchestrator_records_itself_and_handles_rejection():
+    text = (ROOT / ".claude" / "agents" / "sdlc-orchestrator.md").read_text(encoding="utf-8")
+    assert "scripts/ledger.py record" in text
+    assert "mode `record`" not in text
+    assert "rejects" in text
 
 
 def test_template_has_all_sections():

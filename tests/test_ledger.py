@@ -91,3 +91,46 @@ def test_feature_summary_totals(tmp_path):
     s = feature_summary(p, "F-001-hello")
     assert s == {"by_agent": {"requirements-analyst": 100, "qa-engineer": 50},
                  "by_model": {"kimi-k2.7-code": 100, "kimi-k3": 50}, "total": 150}
+
+
+# --- final-review fixes -------------------------------------------------------
+from conftest import ROOT
+from ledger import record_dispatch
+from policy import load_policy
+
+POL = load_policy(ROOT / "tests" / "fixtures" / "model-policy.yaml")
+
+
+def test_record_fallback_skips_served_check(tmp_path):
+    r = row(via="fallback", model="sonnet", served_model="")
+    assert record_dispatch(tmp_path / "l.csv", POL, r) == 0
+
+
+def test_record_disallowed_served_model_exit_4_and_written(tmp_path):
+    p = tmp_path / "l.csv"
+    assert record_dispatch(p, POL, row(served_model="big-pickle")) == 4
+    assert len(p.read_text(encoding="utf-8").splitlines()) == 2
+
+
+def test_record_invalid_exit_2_nothing_written(tmp_path):
+    p = tmp_path / "l.csv"
+    assert record_dispatch(p, POL, row(via="proxy")) == 2
+    assert not p.exists()
+
+
+def test_record_over_budget_exit_3(tmp_path):
+    assert record_dispatch(tmp_path / "l.csv", POL, row(actual_tokens=99999)) == 3
+
+
+def test_record_not_allowed_beats_over_budget(tmp_path):
+    assert record_dispatch(tmp_path / "l.csv", POL, row(served_model="big-pickle", actual_tokens=99999)) == 4
+
+
+def test_cli_record_json_file_and_non_object(tmp_path):
+    f = tmp_path / "row.json"
+    f.write_text(json.dumps(row(notes="owner's note")), encoding="utf-8")
+    led = tmp_path / "l.csv"
+    assert ledger.main(["--ledger", str(led), "--policy", str(ROOT / "tests/fixtures/model-policy.yaml"),
+                        "record", "--json-file", str(f)]) == 0
+    f.write_text("[1, 2]", encoding="utf-8")
+    assert ledger.main(["--ledger", str(led), "record", "--json-file", str(f)]) == 2

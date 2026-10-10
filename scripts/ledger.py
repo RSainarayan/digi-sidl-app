@@ -1,8 +1,12 @@
 """Validated token-ledger writes for the DIGI SIDL agent team.
 
-CLI (ledger defaults to docs/sdlc/token-ledger.csv; override with --ledger PATH):
-  ledger.py append --json '<row>'   -> exit 0 ok, 2 invalid (nothing written), 3 over budget (row written)
+CLI (ledger defaults to docs/sdlc/token-ledger.csv, override with --ledger PATH;
+     policy defaults to docs/sdlc/model-policy.yaml, override with --policy PATH):
+  ledger.py record --json-file F | --json '<row>'
+        -> 0 ok, 2 invalid (nothing written), 3 over budget, 4 served model not allowed (rows are written for 3/4)
+  ledger.py append  --json-file F | --json '<row>'  -> same, without the served-model check
   ledger.py summary <feature_id>    -> JSON {"by_agent", "by_model", "total"}
+  usage errors exit 64
 """
 from __future__ import annotations
 
@@ -19,7 +23,7 @@ VIA = {"omniroute", "fallback"}
 STATUS = {"done", "blocked", "partial", "failed"}
 TIERS = {"cheap", "standard", "premium"}
 REQUIRED_NONEMPTY = ("timestamp", "feature_id", "task", "agent", "tier", "model")
-EXIT_INVALID, EXIT_OVER_BUDGET = 2, 3
+EXIT_INVALID, EXIT_OVER_BUDGET, EXIT_NOT_ALLOWED, EXIT_USAGE = 2, 3, 4, 64
 
 
 def _validate(row: dict) -> dict:
@@ -81,18 +85,67 @@ def feature_summary(path: Path, feature_id: str) -> dict:
     return {"by_agent": by_agent, "by_model": by_model, "total": sum(by_agent.values())}
 
 
-def main(argv: list[str] | None = None) -> int:
-    args = list(sys.argv[1:] if argv is None else argv)
-    path = DEFAULT_LEDGER
-    if "--ledger" in args:
-        i = args.index("--ledger")
-        path = Path(args[i + 1])
+def record_dispatch(path: Path, policy: dict, row: dict) -> int:
+    """Append a dispatch row, then apply the stop rules. Precedence: invalid > not allowed > over budget."""
+    from policy import is_served_model_allowed
+
+    if not isinstance(row, dict):
+        return EXIT_INVALID
+    try:
+        append_row(path, row)
+    except ValueError as exc:
+        print(f"INVALID: {exc}")
+        return EXIT_INVALID
+    if str(row.get("via")) == "omniroute" and not is_served_model_allowed(policy, str(row.get("served_model") or "")):
+        print(f"NOT_ALLOWED: served model '{row.get('served_model')}' is not in allowed_served_models")
+        return EXIT_NOT_ALLOWED
+    if over_budget(row):
+        print(f"OVER_BUDGET: {row['agent']} used {row['actual_tokens']} of {row['budget_tokens']}")
+        return EXIT_OVER_BUDGET
+    print("ok")
+    return 0
+
+
+def _take_option(args: list[str], name: str) -> str | None:
+    if name in args:
+        i = args.index(name)
+        if i + 1 >= len(args):
+            raise IndexError(name)
+        value = args[i + 1]
         del args[i:i + 2]
-    if args[:1] == ["append"] and "--json" in args:
+        return value
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    from policy import DEFAULT_POLICY, load_policy
+
+    args = list(sys.argv[1:] if argv is None else argv)
+    try:
+        ledger_opt = _take_option(args, "--ledger")
+        policy_opt = _take_option(args, "--policy")
+        json_file = _take_option(args, "--json-file")
+        json_text = _take_option(args, "--json")
+    except IndexError as exc:
+        print(f"usage: missing value for {exc}")
+        return EXIT_USAGE
+    path = Path(ledger_opt) if ledger_opt else DEFAULT_LEDGER
+    cmd = args[0] if args else ""
+    if cmd in ("record", "append") and (json_file or json_text):
         try:
-            row = json.loads(args[args.index("--json") + 1])
+            raw = Path(json_file).read_text(encoding="utf-8-sig") if json_file else json_text
+            row = json.loads(raw)
+        except (OSError, ValueError) as exc:
+            print(f"INVALID: {exc}")
+            return EXIT_INVALID
+        if not isinstance(row, dict):
+            print("INVALID: row must be a JSON object")
+            return EXIT_INVALID
+        if cmd == "record":
+            return record_dispatch(path, load_policy(Path(policy_opt) if policy_opt else DEFAULT_POLICY), row)
+        try:
             append_row(path, row)
-        except (ValueError, IndexError) as exc:
+        except ValueError as exc:
             print(f"INVALID: {exc}")
             return EXIT_INVALID
         if over_budget(row):
@@ -100,11 +153,11 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_OVER_BUDGET
         print("ok")
         return 0
-    if args[:1] == ["summary"] and len(args) >= 2:
+    if cmd == "summary" and len(args) >= 2:
         print(json.dumps(feature_summary(path, args[1]), indent=2))
         return 0
     print(__doc__)
-    return EXIT_INVALID
+    return EXIT_USAGE
 
 
 if __name__ == "__main__":

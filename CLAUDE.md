@@ -5,7 +5,7 @@ DIGI SIDL is a web app for solar inverter monitoring, modelled on Solarman Smart
 The app is built by an AI SDLC agent team defined in `.claude/agents/`.
 
 ## How to work here
-- Start the team with `powershell -File scripts/start-sdlc.ps1`, then run `/sdlc "<requirement>"`.
+- Start the team with `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-sdlc.ps1`, then run `/sdlc "<requirement>"`.
 - Design: `docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md`. Model policy: `docs/sdlc/model-policy.yaml`.
 - Tests: `python -m pytest -q`. Agent check: `python scripts/lint_agents.py --strict`.
 
@@ -18,6 +18,6 @@ The app is built by an AI SDLC agent team defined in `.claude/agents/`.
 - QA/security failures loop back to the developers at most 2 times; the 3rd failure goes to the owner.
 - Return format for every subagent: summary ≤ 10 lines, files written, open questions, `status: done | blocked | partial`.
   Stop and report partial results at ~80% of your token budget.
-- Every dispatch is recorded with `python scripts/ledger.py append`. Ledger columns:
+- Every dispatch is recorded by the orchestrator with `python scripts/ledger.py record --json-file .sdlc-row.json`. Ledger columns:
   `timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual_tokens,status,notes`.
 - Feature work lives in `docs/sdlc/features/<F-NNN-slug>/` on branch `feat/<F-NNN-slug>`.

@@ -4,6 +4,7 @@ CLI (policy file defaults to docs/sdlc/model-policy.yaml; override with --policy
   policy.py resolve <agent> [--failures N]   -> JSON {"tier", "candidates"}
   policy.py check-served <model-name>        -> exit 0 allowed, 4 not allowed
   policy.py launch-env                       -> JSON from launch_env() using OMNIROUTE_URL / OMNIROUTE_KEY
+                                                (exit 5 if OmniRoute rejects the key)
 """
 from __future__ import annotations
 
@@ -25,6 +26,11 @@ TIER_ENV = {
     "premium": "ANTHROPIC_DEFAULT_OPUS_MODEL",
 }
 EXIT_NOT_ALLOWED = 4
+EXIT_AUTH = 5
+
+
+class AuthError(Exception):
+    """OmniRoute rejected OMNIROUTE_KEY (HTTP 401)."""
 
 
 def load_policy(path: Path = DEFAULT_POLICY) -> dict:
@@ -66,29 +72,64 @@ def pick_model(cands: list[str], probe: Callable[[str], bool]) -> str | None:
     return None
 
 
+def _short(model: str) -> str:
+    return model.rsplit("/", 1)[-1]
+
+
 def launch_env(policy: dict, probe: Callable[[str], bool], base_url: str) -> dict:
+    """Map Claude Code's tiers to pinned, allowlisted models that answer.
+
+    Combos are never mapped (their served model can't be verified per call inside Claude Code).
+    Models not in allowed_served_models are skipped with a warning. A tier with nothing available
+    borrows a cheaper tier's model; borrowing a more expensive one sets needs_confirmation.
+    Raises AuthError if the probe reports the key was rejected.
+    """
     cache: dict[str, bool] = {}
+    warnings: list[str] = []
+    allowed = set(policy.get("allowed_served_models") or [])
 
     def cached(model: str) -> bool:
         if model not in cache:
             cache[model] = bool(probe(model))
         return cache[model]
 
-    # Combos (auto/...) are never mapped: inside Claude Code the served model of a combo
-    # cannot be verified per call, so only pinned models are used.
-    chosen = {tier: pick_model([m for m in candidates(policy, tier) if not is_combo(m)], cached)
-              for tier in TIER_ORDER}
-    for i, tier in enumerate(TIER_ORDER):  # a tier with nothing available borrows a neighbour
-        if chosen[tier] is None:
-            neighbours = list(TIER_ORDER[i + 1:]) + list(reversed(TIER_ORDER[:i]))
-            chosen[tier] = next((chosen[n] for n in neighbours if chosen[n]), None)
+    chosen: dict[str, str | None] = {}
+    for tier in TIER_ORDER:
+        usable = []
+        for model in candidates(policy, tier):
+            if is_combo(model):
+                continue
+            if _short(model) not in allowed:
+                warnings.append(f"{tier}: skipped {model} - '{_short(model)}' is not in allowed_served_models")
+                continue
+            usable.append(model)
+        chosen[tier] = pick_model(usable, cached)
+        primary = candidates(policy, tier)[0]
+        if chosen[tier] and chosen[tier] != primary:
+            warnings.append(f"{tier}: using {chosen[tier]} instead of {primary}")
+
+    needs_confirmation = False
+    for i, tier in enumerate(TIER_ORDER):
+        if chosen[tier] is not None:
+            continue
+        cheaper = [t for t in reversed(TIER_ORDER[:i]) if chosen[t]]
+        dearer = [t for t in TIER_ORDER[i + 1:] if chosen[t]]
+        if cheaper:
+            chosen[tier] = chosen[cheaper[0]]
+            warnings.append(f"{tier}: nothing available, borrowing {chosen[tier]} from cheaper tier {cheaper[0]}")
+        elif dearer:
+            chosen[tier] = chosen[dearer[0]]
+            needs_confirmation = True
+            warnings.append(f"{tier}: nothing available, borrowing {chosen[tier]} from MORE EXPENSIVE tier {dearer[0]}")
+
     if not any(chosen.values()):
-        return {"mode": "fallback", "env": {}, "chosen": chosen}
+        return {"mode": "fallback", "env": {}, "chosen": chosen, "warnings": warnings, "needs_confirmation": False}
     env = {"ANTHROPIC_BASE_URL": base_url}
     for tier, model in chosen.items():
         if model:
             env[TIER_ENV[tier]] = model
-    return {"mode": "omniroute", "env": env, "chosen": chosen}
+    return {"mode": "omniroute", "env": env, "chosen": chosen, "warnings": warnings,
+            "needs_confirmation": needs_confirmation}
 
 
 def http_probe(base_url: str, key: str, model: str, timeout: int = 20) -> bool:
@@ -99,6 +140,10 @@ def http_probe(base_url: str, key: str, model: str, timeout: int = 20) -> bool:
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status == 200 and bool(json.loads(resp.read() or b"{}").get("choices"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            raise AuthError("OmniRoute rejected OMNIROUTE_KEY (401)") from exc
+        return False
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
@@ -128,7 +173,11 @@ def main(argv: list[str] | None = None) -> int:
         if not url or not key:
             print(json.dumps({"mode": "fallback", "env": {}, "chosen": {}, "reason": "OMNIROUTE_URL/OMNIROUTE_KEY not set"}))
             return 0
-        print(json.dumps(launch_env(pol, lambda m: http_probe(url, key, m), url)))
+        try:
+            print(json.dumps(launch_env(pol, lambda m: http_probe(url, key, m), url)))
+        except AuthError as exc:
+            print(json.dumps({"mode": "auth_error", "env": {}, "reason": str(exc)}))
+            return EXIT_AUTH
         return 0
     print(__doc__)
     return 2
