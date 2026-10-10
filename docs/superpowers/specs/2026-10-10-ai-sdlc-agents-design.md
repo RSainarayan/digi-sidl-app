@@ -31,6 +31,7 @@ for them, and delivers the result as a pull request on GitHub.
 - Hard per-agent token caps. These need the Claude Agent SDK; see §7.
 - Jira or other tracker integration. GitHub issues are the only intake besides `/sdlc`.
 - Hosted or scheduled runners.
+- OmniRoute model routing inside Cowork. It applies only when the team runs in the local Claude Code CLI (C7).
 
 ## 2. Platform constraints (design drivers)
 
@@ -42,6 +43,8 @@ for them, and delivers the result as a pull request on GitHub.
 | C4 | Subagent runs report token usage back to the caller. | Medium — verify exact format | The orchestrator passes the reported numbers to the resource-manager for the ledger. |
 | C5 | There is no known setting to stop a subagent mid-run at a token limit. | Medium — no verified source | Budgets are **soft**: the agent is told its budget, and enforcement happens between steps. |
 | C6 | Not every subagent can reliably invoke every skill itself. | Low — verify | The skill-router reads each SKILL.md and passes condensed instructions in the brief, so agents don't depend on invoking skills directly. |
+| C7 | OmniRoute routes Claude Code traffic when `ANTHROPIC_BASE_URL` points at the gateway. This only works in the local CLI, not Cowork. | Low — source is a third-party article; verify | With no gateway, the resource-manager falls back to Claude tiers (Haiku/Sonnet/Opus). |
+| C8 | An agent's `model:` field (or the dispatch model) may not accept non-Claude gateway model IDs. | Unknown — verify | Primary: pass the gateway ID directly. Fallback: map the haiku/sonnet/opus tiers to gateway models with Claude Code's model environment variables. |
 
 Rows marked "verify" are checked in the first implementation task. If the
 check finds a difference, the design is updated before any agent depends on it.
@@ -55,7 +58,7 @@ All agents are Markdown files with YAML frontmatter in `.claude/agents/`.
 | Agent | Responsibility | Default model |
 |---|---|---|
 | `sdlc-orchestrator` | Intake, task breakdown, dispatch, gates, PR. Runs as the main session. | Session model |
-| `resource-manager` | Model selection, token budgets, ledger, cost-saving suggestions. | Haiku |
+| `resource-manager` | Assigns a model to every agent through the **OmniRoute skill** (falls back to Claude tiers), token budgets, ledger, cost-saving suggestions. | Haiku |
 | `skill-router` | Maps tasks to active skills, reads them, writes skill briefs, maintains the registry. | Haiku |
 | `agent-factory` | Drafts a new specialist agent from `.claude/templates/agent-template.md`. | Sonnet |
 
@@ -126,18 +129,49 @@ Each dispatch prompt contains, in order:
 
 ### 5.3 resource-manager
 
-- **Allocate (before dispatch):** for each task, choose a model using the
-  policy below and set a token budget from task size (S/M/L) and the ledger
-  history for that role.
+- **Model source: the OmniRoute skill.** The resource-manager follows the
+  OmniRoute SKILL.md (installed locally at `~/.claude/skills/omniroute/`):
+  1. Health check: `GET $OMNIROUTE_URL/api/health` must return `{"ok":true}`.
+     If it fails, or `OMNIROUTE_URL` is unset, use the `fallback` Claude tier
+     for every task and note "gateway unavailable" in the ledger.
+  2. Catalog: `GET $OMNIROUTE_URL/v1/models` (Bearer `OMNIROUTE_KEY`). Use
+     `data[].id` as model IDs; entries with `owned_by: "combo"` are
+     auto-fallback combos and are preferred for the `standard` tier.
+  3. A policy model ID that is missing from the catalog is reported to the
+     owner rather than silently swapped.
+- **Policy file:** `docs/sdlc/model-policy.yaml` is owner-controlled. The
+  resource-manager reads it and never edits it without approval.
 
-  | Task type | Default model |
-  |---|---|
-  | Skill lookup, formatting, ledger, docs | Haiku |
-  | Requirements, UX, IoT, development, QA, DevOps | Sonnet |
-  | Architecture, security review, any task that failed twice | Opus |
+  ```yaml
+  tiers:
+    cheap:    { model: <gateway model id>, fallback: haiku }
+    standard: { model: <gateway combo or model id>, fallback: sonnet }
+    premium:  { model: <gateway model id>, fallback: opus }
+  agents:            # default tier per agent
+    skill-router: cheap
+    resource-manager: cheap
+    docs-release: cheap
+    requirements-analyst: standard
+    ux-designer: standard
+    iot-data-engineer: standard
+    frontend-developer: standard
+    backend-developer: standard
+    qa-engineer: standard
+    devops-engineer: standard
+    agent-factory: standard
+    solution-architect: premium
+    security-reviewer: premium
+  escalation: any task that failed twice moves up one tier
+  ```
+
+- **Allocate (before dispatch):** for each task, resolve the agent's tier to
+  a concrete model (gateway ID or fallback) and set a token budget from task
+  size (S/M/L) and the ledger history for that role. Pass the model on the
+  dispatch (C8).
 
 - **Record (after dispatch):** append to `docs/sdlc/token-ledger.csv`:
-  `timestamp,feature_id,task,agent,model,budget_tokens,actual_tokens,status,notes`.
+  `timestamp,feature_id,task,agent,tier,model,via,budget_tokens,actual_tokens,status,notes`,
+  where `via` is `omniroute` or `fallback`.
 - **Over budget** (`actual_tokens > budget_tokens`): the orchestrator **pauses
   that feature** and the resource-manager presents a cost-optimization
   report: what overran and by how much; 2–3 options to finish the remaining
@@ -169,6 +203,7 @@ docs/
   sdlc/
     README.md                          how to use the team
     skill-registry.md
+    model-policy.yaml                  agent → tier → model (OmniRoute + Claude fallback)
     token-ledger.csv                   header row only at start
     features/<id>/                     plan.md, skill-brief.md, requirements.md,
                                        design.md, test-report.md, security-review.md
@@ -189,6 +224,9 @@ scripts/lint_agents.py                 used by the workflow and locally
 | Over budget | Pause, then the cost-optimization report (§5.3). |
 | Skill not found | The skill-router says so in the brief, and the agent proceeds without it. |
 | New agent not loadable yet | Run it via the general-purpose agent with the drafted prompt inline (C2). |
+| OmniRoute down / `OMNIROUTE_URL` unset | Use the Claude fallback tier and mark the ledger row `via=fallback`. |
+| OmniRoute `429` / `503` | Honour `Retry-After` once; then retry on the tier's combo or fallback model and log it. |
+| OmniRoute `401` | Stop and ask the owner to set or refresh `OMNIROUTE_KEY`. |
 | Hard caps needed later | Build an Agent SDK runner that reuses these agent files. This is a separate spec. |
 
 ## 8. Rules applied to all agents (from CLAUDE.md)
@@ -196,7 +234,8 @@ scripts/lint_agents.py                 used by the workflow and locally
 - Ask the owner before changing files outside the agent's assigned output paths.
 - Never invent sources, statistics, vendor/protocol facts or skills. Mark unverified claims `⚠ needs verification`.
 - Inverter or protocol specifics (register maps, vendor APIs) are treated as unverified until a source is cited.
-- Never commit secrets. Device credentials and API keys go in env vars only.
+- Never commit secrets. Device credentials, API keys and `OMNIROUTE_KEY` go in env vars only.
+- Code and prompts sent via OmniRoute pass through a third-party gateway. The owner reviews the gateway and provider terms before routing company or client code through it.
 
 ## 9. Testing the agent system
 
@@ -205,4 +244,6 @@ scripts/lint_agents.py                 used by the workflow and locally
 2. A dry-run requirement (`F-000-hello-dashboard`) is run end to end. This
    checks that every gate stops, that the ledger and skill brief are written,
    and that a PR is opened.
-3. The "verify" rows in §2 are checked first, and the results are recorded in `docs/sdlc/README.md`.
+3. OmniRoute check: health and catalog calls succeed; one cheap-tier dispatch
+   runs through the gateway and its ledger row shows `via=omniroute` (C7, C8).
+4. The "verify" rows in §2 are checked first, and the results are recorded in `docs/sdlc/README.md`.
