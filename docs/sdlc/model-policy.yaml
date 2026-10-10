@@ -1,0 +1,41 @@
+# DIGI SIDL — agent model policy
+# Owner-controlled. The resource-manager reads this file and never edits it without owner approval.
+# See docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md §5.3.
+
+gateway:
+  url_env: OMNIROUTE_URL      # e.g. http://localhost:20128 (set on the owner's machine, never committed)
+  key_env: OMNIROUTE_KEY      # OmniRoute API key "digi-sidl-agents" (env var only)
+
+# Model-ID prefixes the gateway is allowed to serve for this project.
+allowed_providers:
+  - oc/    # opencode free models
+  - zc/    # Z.ai GLM (requires the owner's Z.ai plan)
+  - dva/   # devin-cli-agentic   ⚠ ToS / account risk accepted by owner on 2026-10-10
+  - cxa/   # codex-app-server    ⚠ ToS / account risk accepted by owner on 2026-10-10
+  - aug/   # auggie              ⚠ ToS / account risk accepted by owner on 2026-10-10
+
+# Never use these, even if a combo routes to them.
+blocked_providers: [cfp/, ddgw/, veoaifree-web/, veo-free/, unc/, aihorde/]
+
+tiers:
+  cheap:    { model: auto/coding:cheap, fallback: haiku }
+  standard: { model: auto/coding,       fallback: sonnet }
+  premium:  { model: auto/best-coding,  fallback: opus }
+
+agents:
+  cheap:    [skill-router, resource-manager, docs-release]
+  standard: [requirements-analyst, ux-designer, iot-data-engineer, frontend-developer,
+             backend-developer, qa-engineer, devops-engineer, agent-factory]
+  premium:  [solution-architect, security-reviewer]
+  # sdlc-orchestrator runs as the main session and uses the session model.
+
+escalation: a task that fails twice moves up one tier (premium stays premium)
+
+enforcement:
+  # After every call, read the served model ID from the response.
+  # If its prefix is not in allowed_providers, or is in blocked_providers: stop the feature and report to the owner.
+  check_served_model: true
+  # ⚠ UNVERIFIED: whether combo responses report the underlying served model.
+  # If they only return the combo name, switch to one of:
+  #   (a) pin concrete allowed model IDs in `tiers` instead of combos, or
+  #   (b) make the "digi-sidl-agents" key a Restricted key in the OmniRoute dashboard, limited to allowed_providers.

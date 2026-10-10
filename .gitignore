@@ -1,0 +1,6 @@
+# Local OmniRoute model dumps (regenerate any time)
+omniroute-models.csv
+# Secrets / local env
+.env
+.env.*
+*.local
