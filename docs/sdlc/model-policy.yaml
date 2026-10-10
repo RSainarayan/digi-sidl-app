@@ -6,7 +6,7 @@
 gateway:
   url_env: OMNIROUTE_URL      # http://localhost:20128 (owner's machine, never committed)
   key_env: OMNIROUTE_KEY      # OmniRoute API key "digi-sidl-agents" (env var only)
-  when_down: run Claude Code normally (without `omniroute launch`); agents then use Claude haiku/sonnet/opus directly
+  when_down: "run Claude Code normally (without the OmniRoute launcher); agents then use Claude haiku/sonnet/opus directly"
 
 # Model-ID prefixes the gateway may be asked for.
 allowed_providers:
@@ -47,9 +47,9 @@ agents:
   premium:  [solution-architect, security-reviewer]
   # sdlc-orchestrator runs as the main session and uses the session model.
 
-escalation: a task that fails twice moves up one tier (premium stays premium)
+escalation: "a task that fails twice moves up one tier (premium stays premium)"
 
 enforcement:
   check_served_model: true   # verified 2026-10-10: combos report the real model (auto/coding -> kimi-k2.7-code)
-  on_violation: stop the feature, log it, report to the owner; never auto-retry on another provider
-  hard_spend_cap: set in each provider's own console (Kimi: platform.kimi.ai → Usage Limits)
+  on_violation: "stop the feature, log it, report to the owner; never auto-retry on another provider"
+  hard_spend_cap: "set in each provider's own console (Kimi: platform.kimi.ai → Usage Limits)"

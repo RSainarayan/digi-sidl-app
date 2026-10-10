@@ -63,10 +63,14 @@ def lint_agent_file(path: Path) -> list[str]:
 
 
 def _policy_tiers(root: Path) -> dict[str, str]:
+    """Return {agent: tier}. Raises ValueError if the policy file is not valid YAML."""
     path = root / "docs" / "sdlc" / "model-policy.yaml"
     if not path.exists():
         return {}
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"model-policy.yaml: invalid YAML ({exc.problem}, line {exc.problem_mark.line + 1 if exc.problem_mark else '?'})") from exc
     tiers: dict[str, str] = {}
     for tier, agents in (data.get("agents") or {}).items():
         for agent in agents or []:
@@ -78,7 +82,11 @@ def lint_repo(root: Path, strict: bool = False) -> list[str]:
     root = Path(root)
     errors: list[str] = []
     files = sorted((root / ".claude" / "agents").glob("*.md"))
-    tiers = _policy_tiers(root)
+    try:
+        tiers = _policy_tiers(root)
+    except ValueError as exc:
+        errors.append(str(exc))
+        tiers = {}
     seen: dict[str, str] = {}
     for f in files:
         errors.extend(lint_agent_file(f))

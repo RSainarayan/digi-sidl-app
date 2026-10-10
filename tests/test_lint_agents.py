@@ -108,3 +108,17 @@ def test_main_exit_codes(tmp_path):
 def test_constants():
     assert lint_agents.REQUIRED_SECTIONS == ("## Role", "## Inputs", "## Outputs", "## Rules", "## Return format")
     assert lint_agents.TIER_MODEL == {"cheap": "haiku", "standard": "sonnet", "premium": "opus"}
+
+
+def test_invalid_policy_reported_not_crash(tmp_path):
+    root = make_repo(tmp_path, {"qa-engineer": agent_text("qa-engineer")},
+                     policy="agents:\n  standard: [qa-engineer]\nnote: a (b: c)\n")
+    errs = lint_repo(root)
+    assert any("model-policy.yaml" in e and "invalid YAML" in e for e in errs)
+
+
+def test_real_policy_parses():
+    import yaml
+    from conftest import ROOT
+    data = yaml.safe_load((ROOT / "docs" / "sdlc" / "model-policy.yaml").read_text(encoding="utf-8"))
+    assert set(data["agents"]) == {"cheap", "standard", "premium"}
