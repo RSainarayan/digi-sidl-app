@@ -44,7 +44,7 @@ for them, and delivers the result as a pull request on GitHub.
 | C5 | There is no known setting to stop a subagent mid-run at a token limit. | Medium — no verified source | Budgets are **soft**: the agent is told its budget, and enforcement happens between steps. |
 | C6 | Not every subagent can reliably invoke every skill itself. | Low — verify | The skill-router reads each SKILL.md and passes condensed instructions in the brief, so agents don't depend on invoking skills directly. |
 | C7 | OmniRoute routes Claude Code traffic when `ANTHROPIC_BASE_URL` points at the gateway. This only works in the local CLI, not Cowork. | Low — source is a third-party article; verify | With no gateway, the resource-manager falls back to Claude tiers (Haiku/Sonnet/Opus). |
-| C9 | OmniRoute combo responses may not report which underlying model served the call. | Unknown — verify | If they don't, pin concrete allowed model IDs in the tiers, or make the agents' key a Restricted key in OmniRoute limited to the allowlist. |
+| C9 | OmniRoute combo responses report the underlying served model. | **Verified 2026-10-10** (`auto/coding` → `kimi-k2.7-code`); the name comes back without the provider prefix | Check served models against `allowed_served_models`, not prefixes. |
 | C8 | An agent's `model:` field (or the dispatch model) may not accept non-Claude gateway model IDs. | Unknown — verify | Primary: pass the gateway ID directly. Fallback: map the haiku/sonnet/opus tiers to gateway models with Claude Code's model environment variables. |
 
 Rows marked "verify" are checked in the first implementation task. If the
@@ -142,21 +142,26 @@ Each dispatch prompt contains, in order:
      owner rather than silently swapped.
 - **Policy file:** `docs/sdlc/model-policy.yaml` is owner-controlled; the
   resource-manager reads it and never edits it without approval. Current policy
-  (2026-10-10):
+  (2026-10-10, pinned models rather than combos for predictable cost):
 
-  | Tier | Gateway model | Fallback | Agents |
+  | Tier | Model | Fallbacks | Agents |
   |---|---|---|---|
-  | cheap | `auto/coding:cheap` | haiku | skill-router, resource-manager, docs-release |
-  | standard | `auto/coding` | sonnet | analyst, UX, IoT, frontend/backend devs, QA, DevOps, agent-factory |
-  | premium | `auto/best-coding` | opus | solution-architect, security-reviewer |
+  | cheap | `moonshot/kimi-k2.7-code` (→ Gemini Flash once connected) | `auto/coding` | skill-router, resource-manager, docs-release |
+  | standard | `moonshot/kimi-k2.7-code` | `moonshot/kimi-k3`, `auto/coding` | analyst, UX, IoT, frontend/backend devs, QA, DevOps, agent-factory |
+  | premium | `anthropic/claude-opus` (needs an official Anthropic API key in OmniRoute) | `moonshot/kimi-k3` (in effect until Anthropic is connected) | solution-architect, security-reviewer |
 
-  - **Provider allowlist:** `oc/`, `zc/`, `dva/`, `cxa/`, `aug/`. The last three
-    reuse other products' CLI/app sessions; the owner accepted the ToS and
-    account risk on 2026-10-10. Blocked: `cfp/`, `ddgw/`, `veoaifree-web/`,
-    `veo-free/`, `unc/`, `aihorde/`.
-  - **Served-model check:** after every call, the resource-manager checks the
-    served model ID against the allowlist. A disallowed or blocked prefix
-    stops the feature and is reported to the owner (C9).
+  - **Connected providers:** Kimi developer platform (`moonshot/`), tested OK
+    on 2026-10-10. Allowed but not yet connected: `anthropic/` (API key only,
+    never subscription OAuth), `gemini/`, `zc/`, `dva/`, `cxa/`, `aug/` (the last
+    three: ToS/account risk accepted by the owner on 2026-10-10).
+  - **Blocked:** `oc/` (OpenCode free tier refuses use outside OpenCode, HTTP
+    403), `cfp/`, `ddgw/`, `veoaifree-web/`, `veo-free/`, `unc/`, `aihorde/`.
+  - **Served-model check:** OmniRoute returns the served model without its
+    provider prefix (e.g. `kimi-k2.7-code`), so the resource-manager checks it
+    against `allowed_served_models`. A model not on that list stops the feature
+    and is reported to the owner.
+  - **Hard spend cap:** set in each provider's own console (Kimi: Usage
+    Limits). Budgets in this system remain soft (C5).
 
 - **Allocate (before dispatch):** for each task, resolve the agent's tier to
   a concrete model (gateway ID or fallback) and set a token budget from task
