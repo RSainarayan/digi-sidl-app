@@ -7,3 +7,4 @@ omniroute-models.csv
 .superpowers/
 __pycache__/
 .pytest_cache/
+.sdlc-session.json

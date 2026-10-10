@@ -25,6 +25,8 @@ Write-Host "Checking which policy models answer through OmniRoute..."
 $json = & $python scripts/policy.py launch-env
 if ($LASTEXITCODE -ne 0) { throw "scripts/policy.py launch-env failed (exit $LASTEXITCODE)" }
 $plan = $json | ConvertFrom-Json
+# The resource-manager reads this to fill model / served_model / via in the ledger.
+if (-not $DryRun) { $json | Set-Content -Encoding UTF8 ".sdlc-session.json" }
 
 $tierVars = "ANTHROPIC_BASE_URL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_AUTH_TOKEN"
 

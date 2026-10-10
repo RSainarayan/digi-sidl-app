@@ -55,6 +55,10 @@ def is_served_model_allowed(policy: dict, served: str) -> bool:
     return bool(name) and name in set(policy.get("allowed_served_models") or [])
 
 
+def is_combo(model: str) -> bool:
+    return model.startswith("auto/")
+
+
 def pick_model(cands: list[str], probe: Callable[[str], bool]) -> str | None:
     for model in cands:
         if probe(model):
@@ -70,7 +74,14 @@ def launch_env(policy: dict, probe: Callable[[str], bool], base_url: str) -> dic
             cache[model] = bool(probe(model))
         return cache[model]
 
-    chosen = {tier: pick_model(candidates(policy, tier), cached) for tier in TIER_ORDER}
+    # Combos (auto/...) are never mapped: inside Claude Code the served model of a combo
+    # cannot be verified per call, so only pinned models are used.
+    chosen = {tier: pick_model([m for m in candidates(policy, tier) if not is_combo(m)], cached)
+              for tier in TIER_ORDER}
+    for i, tier in enumerate(TIER_ORDER):  # a tier with nothing available borrows a neighbour
+        if chosen[tier] is None:
+            neighbours = list(TIER_ORDER[i + 1:]) + list(reversed(TIER_ORDER[:i]))
+            chosen[tier] = next((chosen[n] for n in neighbours if chosen[n]), None)
     if not any(chosen.values()):
         return {"mode": "fallback", "env": {}, "chosen": chosen}
     env = {"ANTHROPIC_BASE_URL": base_url}

@@ -79,3 +79,14 @@ def test_probe_called_once_per_model():
     calls = []
     launch_env(P, lambda m: calls.append(m) or True, BASE)
     assert len(calls) == len(set(calls))
+
+
+def test_launch_env_excludes_combos():
+    out = launch_env(P, lambda m: m.startswith("auto/"), BASE)
+    assert out["mode"] == "fallback"
+
+
+def test_launch_env_borrows_neighbour_tier():
+    out = launch_env(P, lambda m: m == "moonshot/kimi-k3", BASE)
+    assert out["chosen"] == {"cheap": "moonshot/kimi-k3", "standard": "moonshot/kimi-k3", "premium": "moonshot/kimi-k3"}
+    assert out["env"]["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "moonshot/kimi-k3"
