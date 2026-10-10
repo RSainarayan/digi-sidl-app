@@ -4,3 +4,6 @@ omniroute-models.csv
 .env
 .env.*
 *.local
+.superpowers/
+__pycache__/
+.pytest_cache/
