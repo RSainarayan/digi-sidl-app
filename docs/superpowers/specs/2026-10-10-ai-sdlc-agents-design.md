@@ -160,6 +160,11 @@ Each dispatch prompt contains, in order:
     provider prefix (e.g. `kimi-k2.7-code`), so the resource-manager checks it
     against `allowed_served_models`. A model not on that list stops the feature
     and is reported to the owner.
+  - **Inside Claude Code** the orchestrator cannot see which model served a
+    subagent call, so the launcher (`scripts/start-sdlc.ps1`) maps tiers to
+    **pinned models only** (never combos), saves the mapping to
+    `.sdlc-session.json`, and the ledger's `served_model` is that mapped model.
+    OmniRoute's own request log remains the source of truth.
   - **Hard spend cap:** set in each provider's own console (Kimi: Usage
     Limits). Budgets in this system remain soft (C5).
 
