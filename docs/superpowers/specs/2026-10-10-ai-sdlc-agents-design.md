@@ -195,7 +195,7 @@ Each dispatch prompt contains, in order:
 CLAUDE.md                              project context + team rules
 .claude/
   commands/sdlc.md                     /sdlc entry point (loads orchestrator instructions)
-  agents/<15 agents>.md
+  agents/<14 agents>.md                 4 control + 10 delivery
   templates/agent-template.md
 docs/
   superpowers/specs/                   design specs (this file)
@@ -211,7 +211,13 @@ docs/
   ISSUE_TEMPLATE/requirement.md
   pull_request_template.md
   workflows/agents-lint.yml            validates agent frontmatter on every PR
-scripts/lint_agents.py                 used by the workflow and locally
+scripts/
+  lint_agents.py                       agent file + policy checks (CI and local)
+  policy.py                            tier/model resolution, served-model check, launcher env
+  ledger.py                            validated token-ledger writes and summaries
+  features.py                          feature IDs (F-NNN-slug) and folders
+  start-sdlc.ps1                       launches Claude Code via OmniRoute (process-scoped env)
+tests/                                 pytest suite for the scripts
 ```
 
 ## 7. Error handling
