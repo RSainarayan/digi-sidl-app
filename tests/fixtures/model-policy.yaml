@@ -1,0 +1,55 @@
+# DIGI SIDL — agent model policy
+# Owner-controlled. The resource-manager reads this file and never edits it without owner approval.
+# See docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md §5.3.
+# Verified 2026-10-10: moonshot/kimi-k2.7-code, moonshot/kimi-k3 and auto/coding all answered via OmniRoute.
+
+gateway:
+  url_env: OMNIROUTE_URL      # http://localhost:20128 (owner's machine, never committed)
+  key_env: OMNIROUTE_KEY      # OmniRoute API key "digi-sidl-agents" (env var only)
+  when_down: "run Claude Code normally (without the OmniRoute launcher); agents then use Claude haiku/sonnet/opus directly"
+
+# Model-ID prefixes the gateway may be asked for.
+allowed_providers:
+  - moonshot/   # Kimi developer platform (platform.kimi.ai), owner's paid API key — CONNECTED
+  - anthropic/  # Claude via an official Anthropic API key only — NOT CONNECTED YET (never subscription OAuth)
+  - gemini/     # Google AI Studio API key — NOT CONNECTED YET (free tier may train on prompts outside EU/UK; DIGI SIDL code only)
+  - zc/         # Z.ai GLM (requires owner's Z.ai plan) — not connected
+  - dva/        # devin-cli-agentic   ⚠ ToS / account risk accepted by owner on 2026-10-10 — not connected
+  - cxa/        # codex-app-server    ⚠ ToS / account risk accepted by owner on 2026-10-10 — not connected
+  - aug/        # auggie              ⚠ ToS / account risk accepted by owner on 2026-10-10 — not connected
+
+# Never use these, even if a combo routes to them.
+# oc/ added 2026-10-10: OpenCode returned 403 "free tier can only be used from within OpenCode".
+blocked_providers: [oc/, cfp/, ddgw/, veoaifree-web/, veo-free/, unc/, aihorde/]
+
+# OmniRoute reports the served model WITHOUT the provider prefix (e.g. "kimi-k2.7-code"),
+# so the served-model check compares against these names.
+allowed_served_models:
+  - kimi-k2.7-code
+  - kimi-k3
+  # add Claude Opus / Gemini Flash names here once those providers are connected and tested
+
+tiers:
+  cheap:
+    model: moonshot/kimi-k2.7-code          # switch to a Gemini Flash model once Gemini is connected
+    fallback: [auto/coding]
+  standard:
+    model: moonshot/kimi-k2.7-code
+    fallback: [moonshot/kimi-k3, auto/coding]
+  premium:
+    model: anthropic/claude-opus            # owner's choice 2026-10-10; needs an official Anthropic API key in OmniRoute
+    fallback: [moonshot/kimi-k3]            # in effect today, because Anthropic is not connected yet
+
+agents:
+  cheap:    [skill-router, resource-manager, docs-release]
+  standard: [requirements-analyst, ux-designer, iot-data-engineer, frontend-developer,
+             backend-developer, qa-engineer, devops-engineer, agent-factory]
+  premium:  [solution-architect, security-reviewer]
+  # sdlc-orchestrator runs as the main session and uses the session model.
+
+escalation: "a task that fails twice moves up one tier (premium stays premium)"
+
+enforcement:
+  check_served_model: true   # verified 2026-10-10: combos report the real model (auto/coding -> kimi-k2.7-code)
+  on_violation: "stop the feature, log it, report to the owner; never auto-retry on another provider"
+  hard_spend_cap: "set in each provider's own console (Kimi: platform.kimi.ai → Usage Limits)"

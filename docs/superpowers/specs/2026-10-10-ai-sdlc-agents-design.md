@@ -101,9 +101,11 @@ which roles it skipped and why in `plan.md`.
   └─11. Orchestrator opens the PR (template links requirements + criteria) ⏸ GATE D: owner merges
 ```
 
-After **every** dispatch, the orchestrator sends the run's reported usage to
-the resource-manager, which appends a row to the ledger and checks the budget
-(§5.3).
+After **every** dispatch, the orchestrator records the run itself with
+`scripts/ledger.py record`, which appends the row and returns one exit code:
+0 ok, 2 invalid, 3 over budget (→ resource-manager cost report, §5.3),
+4 served model not allowed (stop). Recording is deterministic code, not an
+LLM relaying exit codes.
 
 ## 5. Interfaces
 
@@ -160,6 +162,11 @@ Each dispatch prompt contains, in order:
     provider prefix (e.g. `kimi-k2.7-code`), so the resource-manager checks it
     against `allowed_served_models`. A model not on that list stops the feature
     and is reported to the owner.
+  - **Inside Claude Code** the orchestrator cannot see which model served a
+    subagent call, so the launcher (`scripts/start-sdlc.ps1`) maps tiers to
+    **pinned models only** (never combos), saves the mapping to
+    `.sdlc-session.json`, and the ledger's `served_model` is that mapped model.
+    OmniRoute's own request log remains the source of truth.
   - **Hard spend cap:** set in each provider's own console (Kimi: Usage
     Limits). Budgets in this system remain soft (C5).
 
@@ -195,7 +202,7 @@ Each dispatch prompt contains, in order:
 CLAUDE.md                              project context + team rules
 .claude/
   commands/sdlc.md                     /sdlc entry point (loads orchestrator instructions)
-  agents/<15 agents>.md
+  agents/<14 agents>.md                 4 control + 10 delivery
   templates/agent-template.md
 docs/
   superpowers/specs/                   design specs (this file)
@@ -211,7 +218,13 @@ docs/
   ISSUE_TEMPLATE/requirement.md
   pull_request_template.md
   workflows/agents-lint.yml            validates agent frontmatter on every PR
-scripts/lint_agents.py                 used by the workflow and locally
+scripts/
+  lint_agents.py                       agent file + policy checks (CI and local)
+  policy.py                            tier/model resolution, served-model check, launcher env
+  ledger.py                            validated token-ledger writes and summaries
+  features.py                          feature IDs (F-NNN-slug) and folders
+  start-sdlc.ps1                       launches Claude Code via OmniRoute (process-scoped env)
+tests/                                 pytest suite for the scripts
 ```
 
 ## 7. Error handling
