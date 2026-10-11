@@ -140,3 +140,40 @@ def test_via_values_are_claude_and_omniroute(tmp_path):
     append_row(tmp_path / "a.csv", row(via="claude", served_model=""))
     with pytest.raises(ValueError, match="via"):
         append_row(tmp_path / "b.csv", row(via="fallback"))
+
+
+# --- token usage from Claude Code completion notifications --------------------
+from ledger import parse_usage
+
+USAGE = "<usage><subagent_tokens>6450</subagent_tokens><tool_uses>1</tool_uses><duration_ms>1689</duration_ms></usage>"
+
+
+def test_parse_usage_exact():
+    assert parse_usage(USAGE) == {"subagent_tokens": 6450, "tool_uses": 1, "duration_ms": 1689}
+
+
+def test_parse_usage_inside_notification_text():
+    wrapped = USAGE.replace("><", ">\n<")
+    text = "Agent finished.\n  " + wrapped + "\nmore text"
+    assert parse_usage(text)["subagent_tokens"] == 6450
+
+
+def test_parse_usage_missing_tokens_rejected():
+    with pytest.raises(ValueError, match="subagent_tokens"):
+        parse_usage("<usage><tool_uses>1</tool_uses></usage>")
+
+
+def test_parse_usage_no_block_rejected():
+    with pytest.raises(ValueError, match="usage"):
+        parse_usage("summary: OK")
+
+
+def test_parse_usage_two_blocks_rejected():
+    with pytest.raises(ValueError, match="more than one"):
+        parse_usage(USAGE + USAGE)
+
+
+def test_cli_parse_usage(capsys):
+    assert ledger.main(["parse-usage", USAGE]) == 0
+    assert json.loads(capsys.readouterr().out) == {"subagent_tokens": 6450, "tool_uses": 1, "duration_ms": 1689}
+    assert ledger.main(["parse-usage", "nothing here"]) == 2

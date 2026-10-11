@@ -6,6 +6,8 @@ CLI (ledger defaults to docs/sdlc/token-ledger.csv, override with --ledger PATH;
         -> 0 ok, 2 invalid (nothing written), 3 over budget, 4 served model not allowed (rows are written for 3/4)
   ledger.py append  --json-file F | --json '<row>'  -> same, without the served-model check
   ledger.py summary <feature_id>    -> JSON {"by_agent", "by_model", "total"}
+  ledger.py parse-usage "<text containing one <usage>...</usage> block>"
+        -> JSON {"subagent_tokens", "tool_uses", "duration_ms"}; exit 2 if absent or ambiguous
   usage errors exit 64
 """
 from __future__ import annotations
@@ -13,6 +15,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -85,6 +88,31 @@ def feature_summary(path: Path, feature_id: str) -> dict:
     return {"by_agent": by_agent, "by_model": by_model, "total": sum(by_agent.values())}
 
 
+_USAGE_RE = re.compile(r"<usage>(.*?)</usage>", re.DOTALL)
+
+
+def parse_usage(text: str) -> dict:
+    """Extract token usage from a Claude Code task-completion notification.
+
+    The notification carries e.g. <usage><subagent_tokens>6450</subagent_tokens><tool_uses>1</tool_uses>
+    <duration_ms>1689</duration_ms></usage>. Raises ValueError if there is no block, more than one,
+    or no subagent_tokens.
+    """
+    blocks = _USAGE_RE.findall(text or "")
+    if not blocks:
+        raise ValueError("no <usage> block found")
+    if len(blocks) > 1:
+        raise ValueError("more than one <usage> block - pass one notification at a time")
+    out = {}
+    for field in ("subagent_tokens", "tool_uses", "duration_ms"):
+        m = re.search(rf"<{field}>\s*(\d+)\s*</{field}>", blocks[0])
+        if m:
+            out[field] = int(m.group(1))
+    if "subagent_tokens" not in out:
+        raise ValueError("<usage> block has no subagent_tokens")
+    return out
+
+
 def record_dispatch(path: Path, policy: dict, row: dict) -> int:
     """Append a dispatch row, then apply the stop rules. Precedence: invalid > not allowed > over budget."""
     from policy import is_served_model_allowed
@@ -152,6 +180,13 @@ def main(argv: list[str] | None = None) -> int:
             print(f"OVER_BUDGET: {row['agent']} used {row['actual_tokens']} of {row['budget_tokens']}")
             return EXIT_OVER_BUDGET
         print("ok")
+        return 0
+    if cmd == "parse-usage" and len(args) >= 2:
+        try:
+            print(json.dumps(parse_usage(" ".join(args[1:]))))
+        except ValueError as exc:
+            print(f"INVALID: {exc}")
+            return EXIT_INVALID
         return 0
     if cmd == "summary" and len(args) >= 2:
         print(json.dumps(feature_summary(path, args[1]), indent=2))

@@ -12,6 +12,6 @@
 | Check | Date | Result | Evidence |
 |---|---|---|---|
 | C2 new agent loads mid-session | | pending | |
-| C4 subagent token count visible | | pending | |
+| C4 subagent token count visible | 2026-10-11 | passed | Arrives in a separate task-completion notification (sometimes on the next turn), e.g. `<usage><subagent_tokens>6450</subagent_tokens><tool_uses>1</tool_uses><duration_ms>1689</duration_ms></usage>` (Claude Pro, docs-release). The reply itself carries no usage. |
 | C6 subagent can invoke skills | | pending | |
-| C8 tier env vars route via OmniRoute | | pending | |
+| C8 tier env vars route via OmniRoute | 2026-10-11 | passed | `-Backup` session header showed `moonshot/kimi-k3 · API Usage Billing`; subagent dispatch worked through OmniRoute. |
