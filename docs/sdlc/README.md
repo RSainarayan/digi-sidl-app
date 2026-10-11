@@ -11,7 +11,7 @@
 ## Platform checks
 | Check | Date | Result | Evidence |
 |---|---|---|---|
-| C2 new agent loads mid-session | | pending | |
+| C2 new agent loads mid-session | 2026-10-11 | not loaded (as designed for) | A new `.claude/agents/zz-hot.md` gave `Agent type 'zz-hot' not found` until restart. Approved new agents run via `general-purpose` with their prompt inline until the next session. |
 | C4 subagent token count visible | 2026-10-11 | passed | Arrives in a separate task-completion notification (sometimes on the next turn), e.g. `<usage><subagent_tokens>6450</subagent_tokens><tool_uses>1</tool_uses><duration_ms>1689</duration_ms></usage>` (Claude Pro, docs-release). The reply itself carries no usage. |
-| C6 subagent can invoke skills | | pending | |
+| C6 subagent can invoke skills | 2026-10-11 | passed | A general-purpose subagent loaded `engineering:code-review` via the Skill tool; usage `<subagent_tokens>43860</subagent_tokens>`. Owner decision: only `skill-router` has the Skill tool; other agents use its condensed briefs. |
 | C8 tier env vars route via OmniRoute | 2026-10-11 | passed | `-Backup` session header showed `moonshot/kimi-k3 · API Usage Billing`; subagent dispatch worked through OmniRoute. |
