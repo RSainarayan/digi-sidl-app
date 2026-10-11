@@ -43,3 +43,45 @@ def test_no_secrets_committed():
     pattern = re.compile(r"sk-[A-Za-z0-9-]{20,}")
     leaks = [f for f in files if (ROOT / f).is_file() and pattern.search((ROOT / f).read_text(encoding="utf-8", errors="ignore"))]
     assert leaks == []
+
+
+
+# --- Claude subscription first, Kimi (OmniRoute) as backup ------------------------
+import yaml
+
+
+def _ps1():
+    return (ROOT / "scripts" / "start-sdlc.ps1").read_text(encoding="utf-8")
+
+
+def test_launcher_has_backup_switch_and_claude_default():
+    text = _ps1()
+    assert "[switch]$Backup" in text
+    assert "Mode: Claude subscription" in text
+    # Claude mode must clear every gateway/API variable so the subscription login is used
+    claude_block = text.split("if (-not $Backup)")[1].split("} else {")[0]
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY",
+                 "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"):
+        assert name in claude_block
+
+
+def test_backup_mode_stops_when_kimi_unavailable():
+    text = _ps1()
+    assert 'mode -ne "omniroute"' in text
+    assert "Kimi backup unavailable" in text
+
+
+def test_policy_declares_claude_primary_kimi_backup():
+    data = yaml.safe_load((ROOT / "docs" / "sdlc" / "model-policy.yaml").read_text(encoding="utf-8"))
+    assert data["primary"]["provider"] == "claude-subscription"
+    assert data["primary"]["tiers"] == {"cheap": "haiku", "standard": "sonnet", "premium": "opus"}
+    assert data["tiers"]["premium"]["model"] == "moonshot/kimi-k3"
+    assert not any(m.startswith("anthropic/") for t in data["tiers"].values() for m in [t["model"], *t.get("fallback", [])])
+
+
+def test_orchestrator_handles_usage_limit_and_resume():
+    text = (ROOT / ".claude" / "agents" / "sdlc-orchestrator.md").read_text(encoding="utf-8")
+    assert "usage limit" in text
+    assert "-Backup" in text
+    assert "/sdlc resume" in text
+    assert "via=fallback" not in text

@@ -19,7 +19,7 @@ from pathlib import Path
 DEFAULT_LEDGER = Path(__file__).resolve().parents[1] / "docs" / "sdlc" / "token-ledger.csv"
 COLUMNS = ("timestamp", "feature_id", "task", "agent", "tier", "model", "served_model",
            "via", "budget_tokens", "actual_tokens", "status", "notes")
-VIA = {"omniroute", "fallback"}
+VIA = {"omniroute", "claude"}  # claude = Claude subscription direct; omniroute = Kimi backup
 STATUS = {"done", "blocked", "partial", "failed"}
 TIERS = {"cheap", "standard", "premium"}
 REQUIRED_NONEMPTY = ("timestamp", "feature_id", "task", "agent", "tier", "model")

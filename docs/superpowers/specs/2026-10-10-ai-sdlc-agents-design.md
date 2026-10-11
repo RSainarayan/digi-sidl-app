@@ -43,7 +43,7 @@ for them, and delivers the result as a pull request on GitHub.
 | C4 | Subagent runs report token usage back to the caller. | Medium — verify exact format | The orchestrator passes the reported numbers to the resource-manager for the ledger. |
 | C5 | There is no known setting to stop a subagent mid-run at a token limit. | Medium — no verified source | Budgets are **soft**: the agent is told its budget, and enforcement happens between steps. |
 | C6 | Not every subagent can reliably invoke every skill itself. | Low — verify | The skill-router reads each SKILL.md and passes condensed instructions in the brief, so agents don't depend on invoking skills directly. |
-| C7 | OmniRoute routes Claude Code traffic when `ANTHROPIC_BASE_URL` points at the gateway. This only works in the local CLI, not Cowork. | Low — source is a third-party article; verify | With no gateway, the resource-manager falls back to Claude tiers (Haiku/Sonnet/Opus). |
+| C7 | OmniRoute routes Claude Code traffic when `ANTHROPIC_BASE_URL` points at the gateway. This only works in the local CLI, not Cowork. | Low — source is a third-party article; verify | Claude subscription is the primary mode (no gateway); OmniRoute is only used for the Kimi backup (`-Backup`). |
 | C9 | OmniRoute combo responses report the underlying served model. | **Verified 2026-10-10** (`auto/coding` → `kimi-k2.7-code`); the name comes back without the provider prefix | Check served models against `allowed_served_models`, not prefixes. |
 | C8 | An agent's `model:` field (or the dispatch model) may not accept non-Claude gateway model IDs. | Unknown — verify | Primary: pass the gateway ID directly. Fallback: map the haiku/sonnet/opus tiers to gateway models with Claude Code's model environment variables. |
 
@@ -59,7 +59,7 @@ All agents are Markdown files with YAML frontmatter in `.claude/agents/`.
 | Agent | Responsibility | Default model |
 |---|---|---|
 | `sdlc-orchestrator` | Intake, task breakdown, dispatch, gates, PR. Runs as the main session. | Session model |
-| `resource-manager` | Assigns a model to every agent through the **OmniRoute skill** (falls back to Claude tiers), token budgets, ledger, cost-saving suggestions. | Haiku |
+| `resource-manager` | Assigns a model tier to every agent (Claude subscription primary; Kimi via the **OmniRoute skill** as backup), token budgets, ledger, cost-saving suggestions. | Haiku |
 | `skill-router` | Maps tasks to active skills, reads them, writes skill briefs, maintains the registry. | Haiku |
 | `agent-factory` | Drafts a new specialist agent from `.claude/templates/agent-template.md`. | Sonnet |
 
@@ -132,7 +132,16 @@ Each dispatch prompt contains, in order:
 
 ### 5.3 resource-manager
 
-- **Model source: the OmniRoute skill.** The resource-manager follows the
+- **Primary vs backup (owner decision 2026-10-11).** The **Claude subscription**
+  is the primary model source: `scripts/start-sdlc.ps1` starts Claude Code on
+  the owner's Claude login with no gateway, and tiers use the Claude aliases
+  (cheap → haiku, standard → sonnet, premium → opus). **Kimi via OmniRoute is
+  the backup**, started with `start-sdlc.ps1 -Backup`. A subscription login
+  must not be routed through a third-party gateway, so the switch is a
+  relaunch, not per-request failover: on a Claude usage limit the orchestrator
+  saves its place in `plan.md` and tells the owner to relaunch with `-Backup`
+  and run `/sdlc resume <id>`. Ledger `via` is `claude` or `omniroute`.
+- **Backup model source: the OmniRoute skill.** The resource-manager follows the
   OmniRoute SKILL.md (installed locally at `~/.claude/skills/omniroute/`):
   1. Health check: `GET $OMNIROUTE_URL/api/health` must return `{"ok":true}`.
      If it fails, or `OMNIROUTE_URL` is unset, use the `fallback` Claude tier
@@ -177,7 +186,7 @@ Each dispatch prompt contains, in order:
 
 - **Record (after dispatch):** append to `docs/sdlc/token-ledger.csv`:
   `timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual_tokens,status,notes`,
-  where `via` is `omniroute` or `fallback`.
+  where `via` is `claude` (Claude subscription, primary) or `omniroute` (Kimi backup).
 - **Over budget** (`actual_tokens > budget_tokens`): the orchestrator **pauses
   that feature** and the resource-manager presents a cost-optimization
   report: what overran and by how much; 2–3 options to finish the remaining
@@ -209,7 +218,7 @@ docs/
   sdlc/
     README.md                          how to use the team
     skill-registry.md
-    model-policy.yaml                  agent → tier → model (OmniRoute + Claude fallback)
+    model-policy.yaml                  Claude primary tiers + Kimi backup tiers (OmniRoute)
     token-ledger.csv                   header row only at start
     features/<id>/                     plan.md, skill-brief.md, requirements.md,
                                        design.md, test-report.md, security-review.md
@@ -236,7 +245,8 @@ tests/                                 pytest suite for the scripts
 | Over budget | Pause, then the cost-optimization report (§5.3). |
 | Skill not found | The skill-router says so in the brief, and the agent proceeds without it. |
 | New agent not loadable yet | Run it via the general-purpose agent with the drafted prompt inline (C2). |
-| OmniRoute down / `OMNIROUTE_URL` unset | Use the Claude fallback tier and mark the ledger row `via=fallback`. |
+| OmniRoute down / `OMNIROUTE_URL` unset (backup mode) | The launcher stops with "Kimi backup unavailable"; nothing is started. |
+| Claude usage limit (primary mode) | Orchestrator stops, saves status in `plan.md`, tells the owner to relaunch with `-Backup` and `/sdlc resume <id>`. |
 | OmniRoute `429` / `503` | Honour `Retry-After` once; then retry on the tier's combo or fallback model and log it. |
 | Served model not on the allowlist | Stop the feature, log it, report to the owner. Do not retry on another provider automatically. |
 | OmniRoute `401` | Stop and ask the owner to set or refresh `OMNIROUTE_KEY`. |
