@@ -46,12 +46,21 @@ Every dispatch brief contains, in order: task + exact output paths; context file
 `skill-brief.md`; allocation (`model` tier, `token_budget`, "stop at ~80% and return status: partial"); the return format.
 Pass the tier alias (haiku/sonnet/opus) as the subagent model.
 
-After every subagent dispatch, record it yourself (do not dispatch an agent for this):
-1. Read `.sdlc-session.json`. `mode: omniroute` → `via=omniroute`, `model` = `chosen[<tier>]`, `served_model` = that model
-   without its `provider/` prefix. `mode: claude` or file missing → `via=claude`, `model` = the alias
-   (haiku/sonnet/opus), `served_model` empty.
-2. Write the row (all 12 ledger columns; tokens = the count the subagent result reported, or 0 with
-   `notes: tokens not reported`) to `.sdlc-row.json` and run `python scripts/ledger.py record --json-file .sdlc-row.json`.
+After every subagent dispatch, record it yourself (do not dispatch an agent for this). Claude Code delivers a
+subagent's token count separately from its reply: a task-completion notification containing
+`<usage><subagent_tokens>…</subagent_tokens><tool_uses>…</tool_uses><duration_ms>…</duration_ms></usage>`, which may
+arrive after the reply or at the start of your next turn.
+1. When you dispatch, add an entry to `.sdlc-pending.json` (a JSON list; never committed) with feature id, task,
+   agent, tier, budget and a timestamp. Read `.sdlc-session.json`: `mode: omniroute` → `via=omniroute`,
+   `model` = `chosen[<tier>]`, `served_model` = that model without its `provider/` prefix. `mode: claude` or file
+   missing → `via=claude`, `model` = the alias (haiku/sonnet/opus), `served_model` empty.
+2. When that dispatch's completion notification arrives, run
+   `python scripts/ledger.py parse-usage "<the <usage>…</usage> text, copied exactly>"` and use its
+   `subagent_tokens` as `actual_tokens` and `duration_ms` (as seconds) in `notes`. Never estimate or retype numbers.
+   Write the full row (all 12 ledger columns, `status` from the subagent's reply) to `.sdlc-row.json`, run
+   `python scripts/ledger.py record --json-file .sdlc-row.json`, and remove the entry from `.sdlc-pending.json`.
+   Before you stop at an approval gate or end the feature, check `.sdlc-pending.json`: for any entry whose
+   notification never arrived, record `actual_tokens: 0` with `notes: tokens not reported`.
 3. Act on the exit code:
    - 0: continue.
    - 2 (invalid row): fix the row and run it again; never skip recording.

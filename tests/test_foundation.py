@@ -85,3 +85,20 @@ def test_orchestrator_handles_usage_limit_and_resume():
     assert "-Backup" in text
     assert "/sdlc resume" in text
     assert "via=fallback" not in text
+
+
+def test_orchestrator_records_after_usage_notification():
+    text = (ROOT / ".claude" / "agents" / "sdlc-orchestrator.md").read_text(encoding="utf-8")
+    assert "scripts/ledger.py parse-usage" in text
+    assert ".sdlc-pending.json" in text
+    assert "tokens not reported" in text
+
+
+def test_pending_file_is_gitignored():
+    assert ".sdlc-pending.json" in (ROOT / ".gitignore").read_text(encoding="utf-8")
+
+
+def test_readme_records_c4_passed():
+    text = (ROOT / "docs" / "sdlc" / "README.md").read_text(encoding="utf-8")
+    c4 = [l for l in text.splitlines() if l.startswith("| C4")][0]
+    assert "passed" in c4 and "2026-10-11" in c4
