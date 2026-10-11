@@ -21,8 +21,9 @@ itself; you never edit `model-policy.yaml` or the ledger CSV.
 
 ## Rules
 - Tier: `python scripts/policy.py resolve <agent> --failures <n>` (2+ failures moves one tier up).
-- Mapped model: the `chosen[<tier>]` value in `.sdlc-session.json`. If the mode is `fallback` or the file is missing,
-  use the Claude alias (haiku/sonnet/opus) and `via=fallback`; otherwise `via=omniroute`.
+- Mapped model: the `chosen[<tier>]` value in `.sdlc-session.json`. In `claude` mode (Claude subscription, primary) or
+  if the file is missing, that is the Claude alias (haiku/sonnet/opus); in `omniroute` mode it is the Kimi backup model.
+- In `claude` mode, cost options in a cost report may include "switch to the Kimi backup (relaunch with -Backup)".
 - Budgets: S = 20000, M = 60000, L = 150000 tokens. If earlier features' `python scripts/ledger.py summary <id>`
   totals show this agent regularly using more than its budget, raise the new budget by 25% and say so.
 - In `cost-report` mode return: what overran and by how much, and 2–3 options to finish the

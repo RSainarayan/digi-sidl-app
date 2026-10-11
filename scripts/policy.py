@@ -123,7 +123,7 @@ def launch_env(policy: dict, probe: Callable[[str], bool], base_url: str) -> dic
             warnings.append(f"{tier}: nothing available, borrowing {chosen[tier]} from MORE EXPENSIVE tier {dearer[0]}")
 
     if not any(chosen.values()):
-        return {"mode": "fallback", "env": {}, "chosen": chosen, "warnings": warnings, "needs_confirmation": False}
+        return {"mode": "unavailable", "env": {}, "chosen": chosen, "warnings": warnings, "needs_confirmation": False}
     env = {"ANTHROPIC_BASE_URL": base_url}
     for tier, model in chosen.items():
         if model:
@@ -171,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     if cmd == "launch-env":
         url, key = os.environ.get("OMNIROUTE_URL", ""), os.environ.get("OMNIROUTE_KEY", "")
         if not url or not key:
-            print(json.dumps({"mode": "fallback", "env": {}, "chosen": {}, "reason": "OMNIROUTE_URL/OMNIROUTE_KEY not set"}))
+            print(json.dumps({"mode": "unavailable", "env": {}, "chosen": {}, "reason": "OMNIROUTE_URL/OMNIROUTE_KEY not set"}))
             return 0
         try:
             print(json.dumps(launch_env(pol, lambda m: http_probe(url, key, m), url)))

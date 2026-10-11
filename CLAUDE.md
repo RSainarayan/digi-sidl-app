@@ -6,6 +6,8 @@ The app is built by an AI SDLC agent team defined in `.claude/agents/`.
 
 ## How to work here
 - Start the team with `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-sdlc.ps1`, then run `/sdlc "<requirement>"`.
+  This uses the owner's **Claude subscription** (primary).
+- If Claude reports a usage limit: exit, re-run the same command with `-Backup` (Kimi via OmniRoute), then `/sdlc resume <feature-id>`.
 - Design: `docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md`. Model policy: `docs/sdlc/model-policy.yaml`.
 - Tests: `python -m pytest -q`. Agent check: `python scripts/lint_agents.py --strict`.
 

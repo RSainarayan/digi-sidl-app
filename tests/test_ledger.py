@@ -101,8 +101,8 @@ from policy import load_policy
 POL = load_policy(ROOT / "tests" / "fixtures" / "model-policy.yaml")
 
 
-def test_record_fallback_skips_served_check(tmp_path):
-    r = row(via="fallback", model="sonnet", served_model="")
+def test_record_claude_mode_skips_served_check(tmp_path):
+    r = row(via="claude", model="sonnet", served_model="")
     assert record_dispatch(tmp_path / "l.csv", POL, r) == 0
 
 
@@ -134,3 +134,9 @@ def test_cli_record_json_file_and_non_object(tmp_path):
                         "record", "--json-file", str(f)]) == 0
     f.write_text("[1, 2]", encoding="utf-8")
     assert ledger.main(["--ledger", str(led), "record", "--json-file", str(f)]) == 2
+
+
+def test_via_values_are_claude_and_omniroute(tmp_path):
+    append_row(tmp_path / "a.csv", row(via="claude", served_model=""))
+    with pytest.raises(ValueError, match="via"):
+        append_row(tmp_path / "b.csv", row(via="fallback"))

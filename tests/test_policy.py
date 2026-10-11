@@ -64,9 +64,9 @@ def test_launch_env_premium_falls_back():
     assert out["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"] == "moonshot/kimi-k3"
 
 
-def test_launch_env_all_down_is_fallback():
+def test_launch_env_all_down_is_unavailable():
     out = launch_env(P, lambda m: False, BASE)
-    assert out["mode"] == "fallback"
+    assert out["mode"] == "unavailable"
     assert out["env"] == {}
 
 
@@ -84,7 +84,7 @@ def test_probe_called_once_per_model():
 
 def test_launch_env_excludes_combos():
     out = launch_env(P, lambda m: m.startswith("auto/"), BASE)
-    assert out["mode"] == "fallback"
+    assert out["mode"] == "unavailable"
 
 
 def test_launch_env_borrows_neighbour_tier():

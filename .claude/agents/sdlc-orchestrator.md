@@ -12,7 +12,8 @@ subagents, so every dispatch comes from you.
 ## Inputs
 - The requirement text from `/sdlc` or a GitHub issue using `.github/ISSUE_TEMPLATE/requirement.md`.
 - `CLAUDE.md`, the spec `docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md`, `docs/sdlc/model-policy.yaml`.
-- `.sdlc-session.json` (written by `scripts/start-sdlc.ps1`): launch mode and the model mapped to each tier.
+- `.sdlc-session.json` (written by `scripts/start-sdlc.ps1`): launch mode (`claude` = Claude subscription, primary;
+  `omniroute` = Kimi backup) and the model mapped to each tier.
 
 ## Outputs
 - `docs/sdlc/features/<id>/plan.md` (tasks, roles needed, roles skipped with reasons, allocations, final token summary).
@@ -47,7 +48,7 @@ Pass the tier alias (haiku/sonnet/opus) as the subagent model.
 
 After every subagent dispatch, record it yourself (do not dispatch an agent for this):
 1. Read `.sdlc-session.json`. `mode: omniroute` → `via=omniroute`, `model` = `chosen[<tier>]`, `served_model` = that model
-   without its `provider/` prefix. `mode: fallback` or file missing → `via=fallback`, `model` = the alias
+   without its `provider/` prefix. `mode: claude` or file missing → `via=claude`, `model` = the alias
    (haiku/sonnet/opus), `served_model` empty.
 2. Write the row (all 12 ledger columns; tokens = the count the subagent result reported, or 0 with
    `notes: tokens not reported`) to `.sdlc-row.json` and run `python scripts/ledger.py record --json-file .sdlc-row.json`.
@@ -60,6 +61,18 @@ After every subagent dispatch, record it yourself (do not dispatch an agent for 
    - 64 (usage error): fix the command.
 When a task has failed twice, ask `resource-manager` (mode `allocate`) again with `--failures 2` before the retry.
 A subagent returning `blocked`: put its open questions to the owner; do not guess.
+
+Claude usage limit (Claude subscription mode): if you or any subagent gets a usage limit / rate limit error,
+stop immediately. Do not retry and do not continue with partial work. Update `plan.md` with
+`## Status` → the last completed step, the step in progress, and what remains; commit it on `feat/<id>`.
+Then tell the owner exactly:
+"Claude usage limit reached at <step> of <id>. Exit Claude Code, run
+`powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-sdlc.ps1 -Backup`, then type `/sdlc resume <id>`."
+
+Resume (`/sdlc resume <id>`): `git switch feat/<id>`, read `plan.md` (including `## Status`), the feature's artifacts
+and `python scripts/ledger.py summary <id>`. Continue from the first unfinished step. Never redo a step whose gate the
+owner already approved, and never re-ask an approved gate. Tell the owner which step you are resuming from and on
+which mode (`.sdlc-session.json`).
 At the end append `python scripts/ledger.py summary <id>` to `plan.md` and the PR.
 
 ## Return format

@@ -3,15 +3,24 @@
 # See docs/superpowers/specs/2026-10-10-ai-sdlc-agents-design.md §5.3.
 # Verified 2026-10-10: moonshot/kimi-k2.7-code, moonshot/kimi-k3 and auto/coding all answered via OmniRoute.
 
+# Owner decision 2026-10-11: Claude subscription first; Kimi via OmniRoute only as backup.
+# A subscription login must never be routed through OmniRoute, so switching is a relaunch:
+#   scripts/start-sdlc.ps1            -> Claude (primary)
+#   scripts/start-sdlc.ps1 -Backup    -> Kimi via OmniRoute (backup), then /sdlc resume <feature-id>
+primary:
+  provider: claude-subscription
+  tiers: {cheap: haiku, standard: sonnet, premium: opus}
+
+# Everything below configures the Kimi BACKUP (used only with -Backup).
+
 gateway:
   url_env: OMNIROUTE_URL      # http://localhost:20128 (owner's machine, never committed)
   key_env: OMNIROUTE_KEY      # OmniRoute API key "digi-sidl-agents" (env var only)
-  when_down: "run Claude Code normally (without the OmniRoute launcher); agents then use Claude haiku/sonnet/opus directly"
+  when_down: "backup unavailable - the launcher stops; fix OmniRoute or wait for the Claude limit to reset"
 
 # Model-ID prefixes the gateway may be asked for.
 allowed_providers:
   - moonshot/   # Kimi developer platform (platform.kimi.ai), owner's paid API key — CONNECTED
-  - anthropic/  # Claude via an official Anthropic API key only — NOT CONNECTED YET (never subscription OAuth)
   - gemini/     # Google AI Studio API key — NOT CONNECTED YET (free tier may train on prompts outside EU/UK; DIGI SIDL code only)
   - zc/         # Z.ai GLM (requires owner's Z.ai plan) — not connected
   - dva/        # devin-cli-agentic   ⚠ ToS / account risk accepted by owner on 2026-10-10 — not connected
@@ -27,7 +36,7 @@ blocked_providers: [oc/, cfp/, ddgw/, veoaifree-web/, veo-free/, unc/, aihorde/]
 allowed_served_models:
   - kimi-k2.7-code
   - kimi-k3
-  # add Claude Opus / Gemini Flash names here once those providers are connected and tested
+  # add Gemini Flash names here once that provider is connected and tested
 
 tiers:
   cheap:
@@ -37,8 +46,8 @@ tiers:
     model: moonshot/kimi-k2.7-code
     fallback: [moonshot/kimi-k3, auto/coding]
   premium:
-    model: anthropic/claude-opus            # owner's choice 2026-10-10; needs an official Anthropic API key in OmniRoute
-    fallback: [moonshot/kimi-k3]            # in effect today, because Anthropic is not connected yet
+    model: moonshot/kimi-k3
+    fallback: [moonshot/kimi-k2.7-code]
 
 agents:
   cheap:    [skill-router, resource-manager, docs-release]
