@@ -1,7 +1,7 @@
 ---
 name: skill-router
 description: Finds which installed Claude skills fit each task of a feature, reads them, and writes a short skill brief per role so the other agents can apply them. Also keeps the skill registry current.
-tools: Read, Glob, Grep, Write
+tools: Read, Glob, Grep, Write, Skill
 model: haiku
 ---
 
@@ -22,8 +22,10 @@ brief only if you found its SKILL.md and read it.
 ## Rules
 - At most 30 lines of condensed instructions per skill, taken from the SKILL.md you read; cite its path.
 - Prefer 1–2 skills per role. If nothing fits, write "no matching skill" for that role.
-- Skills are guidance passed in the brief; do not assume a subagent can invoke a skill itself (spec C6) unless
-  `docs/sdlc/README.md` → Platform checks says C6 passed.
+- Prefer reading a skill's SKILL.md from disk. Use the Skill tool only when you cannot find or read the file
+  (e.g. some plugin skills). Loading a skill is expensive (measured 2026-10-11: ~44k tokens for one skill).
+- Delivery agents do not load skills themselves; they rely on your brief. So condense: never pass full skill text
+  to other agents - at most 30 lines per skill, in your own words, with the SKILL.md path cited.
 - Write only the two output files.
 
 ## Return format

@@ -102,3 +102,31 @@ def test_readme_records_c4_passed():
     text = (ROOT / "docs" / "sdlc" / "README.md").read_text(encoding="utf-8")
     c4 = [l for l in text.splitlines() if l.startswith("| C4")][0]
     assert "passed" in c4 and "2026-10-11" in c4
+
+
+# --- C6: only the skill-router may load skills ------------------------------------
+from lint_agents import _split_frontmatter
+
+
+def _tools(name):
+    fm, _ = _split_frontmatter((ROOT / ".claude" / "agents" / f"{name}.md").read_text(encoding="utf-8"))
+    return {t.strip() for t in str(fm.get("tools") or "").split(",") if t.strip()}
+
+
+def test_only_skill_router_has_skill_tool():
+    agents = [p.stem for p in (ROOT / ".claude" / "agents").glob("*.md")]
+    with_skill = sorted(a for a in agents if a != "sdlc-orchestrator" and "Skill" in _tools(a))
+    assert with_skill == ["skill-router"]
+
+
+def test_skill_router_never_passes_full_skill_text():
+    text = (ROOT / ".claude" / "agents" / "skill-router.md").read_text(encoding="utf-8")
+    assert "Skill tool only" in text
+    assert "never pass full skill text" in text
+
+
+def test_readme_records_c2_and_c6():
+    text = (ROOT / "docs" / "sdlc" / "README.md").read_text(encoding="utf-8")
+    rows = {l.split("|")[1].strip()[:2]: l for l in text.splitlines() if l.startswith("| C")}
+    assert "2026-10-11" in rows["C2"] and "not loaded" in rows["C2"]
+    assert "2026-10-11" in rows["C6"] and "passed" in rows["C6"]
