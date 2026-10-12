@@ -1,3 +1,6 @@
 timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual_tokens,status,notes
 2026-10-12T00:00:00,F-001-cloud-and-research-agents,draft cloud-deployment-engineer,agent-factory,standard,sonnet,,claude,15000,13215,done,duration_s=17.7
 2026-10-12T00:00:00,F-001-cloud-and-research-agents,draft product-reverse-engineer,agent-factory,standard,sonnet,,claude,15000,13985,done,duration_s=24.5
+2026-10-12T00:00:00,F-001-cloud-and-research-agents,public research pass solarman-baseline,product-reverse-engineer,standard,sonnet,,claude,40000,30525,partial,duration_s=72.9
+2026-10-12T00:00:00,F-001-cloud-and-research-agents,second research pass solarman-baseline,product-reverse-engineer,standard,sonnet,,claude,40000,44257,done,duration_s=72.5
+2026-10-13T00:00:00,F-001-cloud-and-research-agents,cost-report after overrun,resource-manager,cheap,haiku,,claude,8000,20818,done,duration_s=33.7
