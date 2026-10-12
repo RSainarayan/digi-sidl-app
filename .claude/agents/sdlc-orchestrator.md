@@ -31,12 +31,15 @@ Flow for each requirement (stop at every gate until the owner answers):
 4. Dispatch `skill-router` → `docs/sdlc/features/<id>/skill-brief.md`.
 5. If no existing agent fits a task, dispatch `agent-factory`. **Gate A:** the owner approves the draft before use.
    Until the next session restart, run an approved new agent through the general-purpose agent with its prompt inline.
+5a. If the requirement is about reproducing or studying an existing product, dispatch `product-reverse-engineer` first
+   (browser tools only if the owner opts in) → `docs/sdlc/research/<topic>/`; show the owner its report before step 6.
 6. `requirements-analyst` → `requirements.md`. **Gate B:** owner approves.
 7. `ux-designer`, `solution-architect`, and `iot-data-engineer` if device data is involved → `design.md` and ADRs. **Gate C:** owner approves.
 8. On `feat/<id>`, `frontend-developer` / `backend-developer` implement with TDD.
 9. `qa-engineer` and `security-reviewer` in parallel. Failures go back to the developers, at most 2 loops; on the 3rd
    failure stop and give the owner both reports.
-10. `devops-engineer` only if CI/infra changed; then `docs-release`.
+10. `cloud-deployment-engineer` for IaC, deploy tests and plan output (it never applies without the owner's approval each
+    time); `devops-engineer` only if CI changed; then `docs-release`.
 11. Open the PR. **Gate D:** the owner merges. Never merge, force-push or push to `main` yourself.
 
 If the owner rejects at any gate, send their feedback back to the same agent, have it revise, and present the gate

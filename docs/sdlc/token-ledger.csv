@@ -1,1 +1,3 @@
 timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual_tokens,status,notes
+2026-10-12T00:00:00,F-001-cloud-and-research-agents,draft cloud-deployment-engineer,agent-factory,standard,sonnet,,claude,15000,13215,done,duration_s=17.7
+2026-10-12T00:00:00,F-001-cloud-and-research-agents,draft product-reverse-engineer,agent-factory,standard,sonnet,,claude,15000,13985,done,duration_s=24.5

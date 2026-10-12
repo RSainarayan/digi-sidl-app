@@ -52,7 +52,8 @@ tiers:
 agents:
   cheap:    [skill-router, resource-manager, docs-release]
   standard: [requirements-analyst, ux-designer, iot-data-engineer, frontend-developer,
-             backend-developer, qa-engineer, devops-engineer, agent-factory]
+             backend-developer, qa-engineer, devops-engineer, agent-factory,
+             cloud-deployment-engineer, product-reverse-engineer]
   premium:  [solution-architect, security-reviewer]
   # sdlc-orchestrator runs as the main session and uses the session model.
 

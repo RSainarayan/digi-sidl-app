@@ -10,3 +10,4 @@ __pycache__/
 .sdlc-session.json
 .sdlc-row.json
 .sdlc-pending.json
+docs/images/
