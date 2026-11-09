@@ -1,3 +1,4 @@
 timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual_tokens,status,notes
 2026-11-09T22:56:52+11:00,F-002-logger-inverter-simulator,allocate,resource-manager,cheap,haiku,,claude,20000,15706,done,duration 20.75s; 3 tool uses
 2026-11-09T22:57:33+11:00,F-002-logger-inverter-simulator,skill-brief,skill-router,cheap,haiku,,claude,20000,63506,done,duration 62.06s; 18 tool uses
+2026-11-09T22:59:31+11:00,F-002-logger-inverter-simulator,cost-report skill-brief,resource-manager,cheap,haiku,,claude,20000,23532,done,duration 42.66s; 3 tool uses

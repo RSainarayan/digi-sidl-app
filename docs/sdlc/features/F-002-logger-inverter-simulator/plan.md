@@ -55,4 +55,5 @@ Each agent stops at ~80% of its budget and returns `status: partial`.
 - Paused at: ledger exit 3 — skill-router used 63,506 of 20,000 (cheap/haiku). resource-manager cost-report gave
   options 1 (accept, continue as allocated, ~450k ceiling), 2 (accept, raise future skill-router budget / fix cause),
   3 (accept, narrow scope: core simulator first; multi-logger, faults, V5 deferred; ~360k ceiling). Owner to choose.
+- Also over: resource-manager cost-report used 23,532 of 20,000.
 - Remaining: step 6 requirements-analyst → Gate B (owner instruction: stop at Gate B).
