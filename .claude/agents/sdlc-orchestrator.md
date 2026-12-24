@@ -44,7 +44,21 @@ again. Never move past a gate without an explicit approval.
 
 Every dispatch brief contains, in order: task + exact output paths; context files to read; that role's section of
 `skill-brief.md`; allocation (`model` tier, `token_budget`, "stop at ~80% and return status: partial"); the return format.
-Pass the tier alias (haiku/sonnet/opus) as the subagent model.
+Pass the tier alias (haiku/sonnet/opus) as the subagent model, except for the tiers in `local.tiers` of
+`docs/sdlc/model-policy.yaml` (currently standard): run those agents on the local model, not with the Agent tool.
+
+Local worker (owner decision 2026-12-24):
+1. Write the dispatch brief to a file outside the repo. Keep it self-contained and small (one build step, one or two
+   source files, the exact design sections to read): the model has a 32k context.
+2. Run in the background, one at a time (one graphics card):
+   `python scripts/local_worker.py run <agent> --brief <file> --write <path> [--write <folder>/]`, listing only that
+   task's output paths. It prints JSON.
+3. Record the row with `via=ollama`, `model` and `served_model` from the JSON, its `actual_tokens`, and the duration and
+   cache reads in `notes`. No completion notification with `<usage>` arrives, so `parse-usage` does not apply.
+4. Treat the output as unreviewed. Read the diff, run the full test suite yourself, and check edge cases from the
+   design before accepting a step.
+5. Two failures move the task up one tier as usual. If Ollama is down, stop and ask the owner; never switch to Sonnet
+   without being told.
 
 After every subagent dispatch, record it yourself (do not dispatch an agent for this). Claude Code delivers a
 subagent's token count separately from its reply: a task-completion notification containing

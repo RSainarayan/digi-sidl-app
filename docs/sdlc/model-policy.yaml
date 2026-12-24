@@ -11,6 +11,19 @@ primary:
   provider: claude-subscription
   tiers: {cheap: haiku, standard: sonnet, premium: opus}
 
+# Owner decision 2026-12-24: standard-tier agents run on the owner's local Ollama model instead of Sonnet, each in its
+# own process (scripts/local_worker.py). Opus and Haiku agents stay on the Claude subscription. `sonnet` above stays
+# as the tier's Claude name, used only if the owner chooses it for a task.
+# digi-sidl-worker:9b is qwen3.5:9b with a 32k context: FROM qwen3.5:9b / PARAMETER num_ctx 32768 (ollama create).
+local:
+  url: http://localhost:11434       # loopback only; the worker refuses anything else
+  model: digi-sidl-worker:9b
+  tiers: [standard]
+  context_tokens: 32768
+  stop_at_tokens: 28000             # Ollama drops old text silently when full, so stop first
+  allowed_served_models: ["digi-sidl-worker:9b"]
+  when_down: "stop and ask the owner; never switch to Sonnet without being told"
+
 # Everything below configures the Kimi BACKUP (used only with -Backup).
 
 gateway:
