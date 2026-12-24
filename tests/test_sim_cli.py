@@ -80,16 +80,27 @@ def check_error(code, capsys, listener, name):
     out, err = capsys.readouterr()
     assert code == 2, "exit code"
     assert out == "" and err.startswith("error: ") and err.count("\n") == 1 and name in err, err
+    assert err[:-1].isprintable(), f"raw control character: {err!r}"
     assert not listener.pending(), "a connection was attempted"
+    return err
 
 
 @pytest.mark.parametrize("key, value", [
     ("interval_minutes", 0), ("interval_minutes", 16), ("interval_minutes", "5"), ("serial", "ABC1"),
     ("port", 0), ("sead", 1), ("format", "nope"), ("format", "two\nlines"), ("register_map", "nope.toml"),
-    ("commissioning_date", date(2999, 1, 1))], ids="abcdefghij")  # ids keep key names out of tmp_path
+    ("commissioning_date", date(2999, 1, 1)), ("register_map", "a\u0000b")],
+    ids="abcdefghijk")  # ids keep key names out of tmp_path
 def test_bad_setting(tmp_path, capsys, listener, key, value):
     code = cli.main(["--config", config(tmp_path, **{"port": listener.port, key: value}), "--once"])
-    check_error(code, capsys, listener, key)
+    err = check_error(code, capsys, listener, key)
+    if key == "register_map":
+        assert err.startswith("error: register_map"), err
+
+
+def test_control_characters_are_escaped(tmp_path, capsys, listener):
+    path = config(tmp_path, port=listener.port, format="a\u001b[31mb\u0007\u007f\tc")
+    err = check_error(cli.main(["--config", path, "--once"]), capsys, listener, "format")
+    assert "a\\x1b[31mb\\x07\\x7f" in err and ("\\tc" in err or "\\x09c" in err), repr(err)
 
 
 @pytest.mark.parametrize("old, new", [('"ac_power"', '"daily_energy"'), ('name = "ac_power"', 'name = "extra"')])

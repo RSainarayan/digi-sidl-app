@@ -33,7 +33,7 @@ def load_register_map(path: Path) -> dict[str, MetricEntry]:
     try:
         with path.open("rb") as f:
             data = tomllib.load(f)
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+    except (OSError, ValueError, RecursionError) as e:
         raise ConfigError(f"Cannot read {path}: {e}") from e
 
     metrics = data.get("metric")
@@ -60,7 +60,7 @@ def load_register_map(path: Path) -> dict[str, MetricEntry]:
 
         unit = item.get("unit")
         if unit != METRIC_UNITS[name]:
-            raise ConfigError(f"Wrong unit for {name}: expected {METRIC_UNITS[name]}, got {unit}")
+            raise ConfigError(f"Wrong unit for {name}: expected {METRIC_UNITS[name]}")
 
         decimals_raw = item.get("decimals")
         if not isinstance(decimals_raw, int) or type(decimals_raw) is not int or not (0 <= decimals_raw <= 3):

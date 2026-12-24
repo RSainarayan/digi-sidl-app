@@ -90,7 +90,14 @@ requirement text above.
   connection, three bad configurations.
 - **Build complete.** Claude tokens for the build: 265,276, all on tests.
 - Not verified: Linux and Python 3.12; Enter and Ctrl+C typed in a real Windows console.
-- Next: Windows CI job, QA, security review, docs, then the PR (Gate D).
+- **Security review done** (Opus, 61,901 tokens; budget raised to 45,000 to include the local worker): PASS, 0 critical or
+  high, 2 medium, 7 low, 3 info. Fixes wait for the owner's decision. Never give the local worker untrusted content.
+- **QA done** (local model, corrected after review): INCOMPLETE. 34 pass, 2 partial, 1 not run, 0 fail. AC-6.2 and AC-6.3
+  need CI; AC-7.3 needs CI and a manual Ctrl+C check in a Windows console.
+- **Security fixes done** (owner chose the seven recommended): M-2, L-1, L-2, L-4, L-6, L-7, I-1. Sonnet tests 47,315 tokens; local
+  code about 2 min. 386 passed, 1 skipped. M-1, L-3, L-5, I-2 and I-3 stay open and documented. `seed` now has an upper limit.
+- **Windows CI job written** (`tests-windows` in `agents-lint.yml`, Python 3.12). Not run until the branch is pushed.
+- Next: docs, then push and the PR (Gate D).
 - Owner decision 2026-12-24: standard-tier agents run on local Ollama (`digi-sidl-worker:9b`) through
   `scripts/local_worker.py`; Opus and Haiku stay on the Claude subscription. Trial passed: a small TDD task (9 tests,
   plus 10 held-out cases) and a live check that writes outside the assigned path are refused.

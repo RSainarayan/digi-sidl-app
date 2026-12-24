@@ -105,6 +105,11 @@ def parse_config(data: dict, base_dir: Path) -> Config:
         for key in sorted(unknown):
             raise ConfigError(f"Unknown config key: {key!r}")
 
+    # Reject huge integers first: Python refuses to print very long ones, even in an error message
+    for key, value in data.items():
+        if _is_integer(value) and abs(value) >= 2**63:
+            raise ConfigError(f"Invalid {key} value: number too large")
+
     # Build merged dict with field names, starting from defaults converted to field names
     field_defaults = {KEY_TO_FIELD[k]: v for k, v in defaults.items()}
     merged = dict(field_defaults)
@@ -118,6 +123,9 @@ def parse_config(data: dict, base_dir: Path) -> Config:
     if not isinstance(merged["host"], str):
         raise ConfigError(f"Invalid host value: {merged['host']!r}")
     if merged["host"].strip() == "":
+        raise ConfigError(f"Invalid host value: {merged['host']!r}")
+
+    if any(ord(c) < 32 or ord(c) == 127 for c in merged["host"]):
         raise ConfigError(f"Invalid host value: {merged['host']!r}")
 
     # Validate port
@@ -167,6 +175,10 @@ def parse_config(data: dict, base_dir: Path) -> Config:
     if merged["register_map_path"] == "":
         raise ConfigError(f"Invalid register_map value: {merged['register_map_path']!r}")
 
+    # On Windows, opening a network path can send the user's login to that server
+    if len(merged["register_map_path"]) > 1 and all(c in "/\\" for c in merged["register_map_path"][:2]):
+        raise ConfigError(f"Invalid register_map value: network paths are not allowed: {merged['register_map_path']!r}")
+
     # Decide by whether user gave the key, not by its text
     if "register_map" in data:
         merged["register_map_path"] = base_dir / merged["register_map_path"]
@@ -187,7 +199,7 @@ def load_config(path: Path | None) -> Config:
             data = tomllib.load(f)
     except OSError as e:
         raise ConfigError(f"Config file cannot be read: {path}") from e
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+    except (ValueError, RecursionError) as e:
         raise ConfigError(f"Config file is not valid TOML: {path}") from e
 
     return parse_config(data, path.parent)

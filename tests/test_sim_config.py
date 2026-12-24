@@ -51,6 +51,7 @@ VALID = [  # TOML key, TOML value, Config field, expected field value
     ("interval_minutes", 15, "interval_minutes", 15),
     ("seed", 0, "seed", 0),
     ("seed", 10**12, "seed", 10**12),
+    ("seed", 2**63 - 1, "seed", 2**63 - 1),
     ("serial", "SIM", "serial", "SIM"),
     ("serial", "SIM" + "a" * 29, "serial", "SIM" + "a" * 29),
     ("serial", "SIM-Ab9", "serial", "SIM-Ab9"),
@@ -71,17 +72,21 @@ def test_valid_value(tmp_path, key, value, field, want):
 
 
 BAD = {  # TOML key -> values that must be rejected
-    "host": ["", 127],
-    "port": [0, 65536, True, 5.0, "5"],
-    "interval_minutes": [0, 16, True, 5.0, "5"],
-    "seed": [-1, True, 5.0, "5"],
+    "host": ["", 127, "a\u0000b", "\u001b", "a\nb", "a\u007f", 16**6000],
+    "port": [0, 65536, True, 5.0, "5", 2**63, 16**6000, -(16**6000)],
+    "interval_minutes": [0, 16, True, 5.0, "5", 2**63, 16**6000],
+    "seed": [-1, True, 5.0, "5", 2**63, -(2**63), 16**6000],
     "serial": ["ABC0000001", "sim0000001", "SIM_1", "SIM" + "1" * 30, "SIM1\n", "SIM\u00e9", 1],
     "utc_offset": ["05:30", "+5:30", "+05:60", "+14:01", "-12:01", "+05:30\n", 330],
     "commissioning_date": [date(1999, 12, 31), datetime(2026, 1, 1, 12, 0), "2026-01-01"],
     "format": ["", 1],
-    "register_map": ["", 1],
+    "register_map": ["", 1, "//h/s/m.toml", "\\\\h\\s\\m.toml", "/\\h/s", "\\/h/s"],
 }
 BAD_CASES = [(key, value) for key, values in BAD.items() for value in values]
+
+
+def short(value):  # a huge integer cannot be printed
+    return f"{value.bit_length()}bit" if type(value) is int and abs(value) >= 2**63 else repr(value)
 
 
 def check_rejected(tmp_path, key, value):
@@ -89,14 +94,15 @@ def check_rejected(tmp_path, key, value):
         cfg = parse_config({key: value}, tmp_path)
     except ConfigError as error:
         message = str(error)
-        assert key in message, f"error for {key}={value!r} must contain {key!r}: {message!r}"
+        assert key in message, f"error for {key}={short(value)} must contain {key!r}: {message!r}"
         return message
-    pytest.fail(f"{key}={value!r} must raise ConfigError, but was accepted: {cfg!r}")
+    pytest.fail(f"{key}={short(value)} must raise ConfigError, but was accepted")
 
 
-@pytest.mark.parametrize("key, value", BAD_CASES, ids=[f"{k}={v!r}" for k, v in BAD_CASES])
+@pytest.mark.parametrize("key, value", BAD_CASES, ids=[f"{k}={short(v)}" for k, v in BAD_CASES])
 def test_bad_value_names_the_toml_key(tmp_path, key, value):
     message = check_rejected(tmp_path, key, value)
+    assert len(message) < 200, "do not echo a very long number"
     for field in ("utc_offset_minutes", "register_map_path"):
         assert field not in message, f"name the TOML key {key!r}, not the field: {message!r}"
 
@@ -109,6 +115,8 @@ def test_unknown_key_is_named(tmp_path, key):
 def test_register_map_is_joined_to_base_dir(tmp_path):
     cfg = parse_config({"register_map": "maps/my.toml"}, tmp_path)
     assert cfg.register_map_path == tmp_path / "maps" / "my.toml"
+    absolute = tmp_path / "abs.toml"
+    assert parse_config({"register_map": str(absolute)}, Path("base")).register_map_path == absolute
 
 
 def test_given_default_map_name_is_not_the_shipped_file(tmp_path):
@@ -136,8 +144,9 @@ def test_load_empty_file_gives_defaults(tmp_path):
     check_defaults(load_config(write(tmp_path, b"")))
 
 
-@pytest.mark.parametrize("content", [None, b"port = \n", b'host = "\xff"\n'],
-                         ids=["missing-file", "broken-toml", "not-utf8"])
+@pytest.mark.parametrize("content", [None, b"port = \n", b'host = "\xff"\n',
+                                     b"seed = " + b"1" * 5000 + b"\n", b"seed = " + b"[" * 20000],
+                         ids=["missing-file", "broken-toml", "not-utf8", "huge-number", "deep-nesting"])
 def test_load_unreadable_file(tmp_path, content):
     path = tmp_path / "absent.toml" if content is None else write(tmp_path, content)
     with pytest.raises(ConfigError):

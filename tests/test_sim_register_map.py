@@ -81,6 +81,8 @@ BAD_METRIC = {  # id -> (file text, metric the error must name)
     "missing-first": (good(skip="ac_power"), "ac_power"),
     "missing-last": (good(skip="temperature"), "temperature"),
     "duplicate": (good() + entry("grid_voltage", "V"), "grid_voltage"),
+    "huge-unit": (good(skip="pv_current") + entry("pv_current", "A").replace('"A"', "0x" + "f" * 6000),
+                  "pv_current"),
 }
 
 
@@ -94,6 +96,7 @@ UNREADABLE = {
     "empty": "", "no-metric-list": 'title = "x"\n', "not-a-list": "metric = 5\n",
     "single-table": '[metric]\nname = "ac_power"\n', "list-of-numbers": "metric = [1]\n",
     "no-name": good() + '[[metric]]\nunit = "W"\n', "broken-toml": "[[metric]\n", "not-utf8": b'x = "\xff"\n',
+    "huge-number": "x = " + "1" * 5000 + "\n", "deep-nesting": "x = " + "[" * 20000,
 }
 
 
@@ -103,6 +106,7 @@ def test_bad_file(tmp_path_factory, content):
         load(tmp_path_factory, content)
 
 
-def test_missing_file(tmp_path):
+@pytest.mark.parametrize("name", ["absent.toml", "a\x00b"], ids=["absent", "null-char"])
+def test_missing_file(tmp_path, name):
     with pytest.raises(ConfigError):
-        load_register_map(tmp_path / "absent.toml")
+        load_register_map(tmp_path / name)

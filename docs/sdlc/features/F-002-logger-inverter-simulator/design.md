@@ -53,15 +53,15 @@ which client or vendor may see a logger's data.
 
 | Key (flat TOML) | Default | Valid values |
 |---|---|---|
-| `host` | `"127.0.0.1"` | non-empty string |
+| `host` | `"127.0.0.1"` | non-empty string without control characters |
 | `port` | `19000` (arbitrary) | integer 1 to 65535 |
 | `interval_minutes` | `5` | integer 1 to 15 |
 | `serial` | `"SIM0000001"` | `SIM` followed by 0 to 29 letters, digits or `-` |
-| `seed` | `1` | integer 0 or greater |
+| `seed` | `1` | integer from 0 to 2^63 - 1 |
 | `utc_offset` | `"+00:00"` | `±HH:MM`, from `-12:00` to `+14:00` |
 | `commissioning_date` | `2026-01-01` | TOML date, 2000-01-01 or later, not after today's local date |
 | `format` | `"simple-v1"` | a name in the encoder registry |
-| `register_map` | shipped file | path, relative to the config file |
+| `register_map` | shipped file | path, relative to the config file; network paths (two leading slashes) are refused |
 
 Rules:
 - `true` is not an integer, and `5.0` is not an integer.
