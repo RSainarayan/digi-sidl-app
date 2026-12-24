@@ -50,10 +50,47 @@ Each agent stops at ~80% of its budget and returns `status: partial`.
 | 8. Docs/changelog (S) | docs-release | cheap | haiku | 20000 |
 | (support) skill brief | skill-router | cheap | haiku | 20000 |
 
+## Scope decision (owner, 2026-12-24): core simulator first
+Owner chose cost-report option 3 (accept the skill-router overrun, narrow the scope). This overrides the wider
+requirement text above.
+- **In:** one logger with one inverter behind it, fake SN; TCP push to a configurable host:port; interval default
+  5 min, range 1-15, plus "send now"; deterministic-by-seed values with a day/night curve; pluggable frame encoder with
+  one simple documented format; placeholder register map in a config file; Windows and CI; unit tests.
+- **Deferred:** multiple loggers; injectable faults/offline; Solarman V5-style frames (and the V5 research in task 3).
+- Unchanged: stop at Gate B.
+
 ## Status
-- Last completed: step 4 (skill-router → `skill-brief.md`, registry updated).
-- Paused at: ledger exit 3 — skill-router used 63,506 of 20,000 (cheap/haiku). resource-manager cost-report gave
-  options 1 (accept, continue as allocated, ~450k ceiling), 2 (accept, raise future skill-router budget / fix cause),
-  3 (accept, narrow scope: core simulator first; multi-logger, faults, V5 deferred; ~360k ceiling). Owner to choose.
-- Also over: resource-manager cost-report used 23,532 of 20,000.
-- Remaining: step 6 requirements-analyst → Gate B (owner instruction: stop at Gate B).
+- Last completed: step 4 (skill-router -> `skill-brief.md`, registry updated); overrun resolved by the owner.
+- Step 6 drafted: requirements-analyst -> `requirements.md` (7 stories; 30,723 of 60,000 tokens).
+- **Gate B approved by the owner, 2026-12-24**, with the recommended defaults for Q1-Q4 in `requirements.md`.
+- Correction to carry into the next revision: Q7 says no simulator test workflow exists, but `agents-lint.yml` already
+  runs `python -m pytest -q` on Ubuntu, so simulator tests would run there. Only a Windows CI job would be new.
+- Step 7 drafted: solution-architect -> `design.md`, ADR-001 to ADR-003 (61,273 of 60,000 tokens, ledger exit 3; no
+  cost report run, because the last one cost 23,532 tokens; owner told).
+- **Gate C approved by the owner, 2026-12-24**, with the design's defaults: UTC offset `+00:00`, commissioning date
+  2026-01-01, a Windows CI job after the build, and a value-range review before build step 3.
+- Paused in step 8, build step 1 of 10: two failed attempts on the local 9B model. Attempt 1 (tests and code, about
+  35 min) ignored the required function names and left 9 tests failing. Attempt 2 (tests only, 2 min) had missing
+  imports, wrong keys and wrong expected values. No simulator code is in the repo.
+- Owner decision 2026-12-24: split the build. Sonnet writes each step's tests, the local model writes the code to pass
+  them. Report to the owner after step 1 before going on.
+- **Build step 1 done** (split): Sonnet tests 42,921 tokens (budget 40,000, ledger exit 3); local code about 27 min in
+  two runs, the second from a reviewer's list of exact fixes. All 65 step tests and separate reviewer checks pass.
+  The local rows also show exit 3: Ollama reported no caching in run 1, so re-read text is counted every turn. No cost.
+  Left to tidy: an unused `tomlkit` fallback import in `config.py`; add a test for a user's own `register_map.toml`.
+- Owner decision 2026-12-24: split, in batches. Sonnet writes tests for several steps per run (A: 2-5, B: 6-8, C: 9-10);
+  the local model writes the code step by step. The owner was told this may pass task 4's 150,000-token budget.
+- **Build steps 2-5 done** (Sonnet tests 70,122 tokens; local code about 29 min). 259 tests pass. The value-range check
+  found every formula within the US-3 limits and no constant to change.
+  To note in the docs: lowering `decimals` for PV voltage or current can break AC-3.7 in sent values; the encoder does
+  not enforce the 4096-byte frame limit for larger batches.
+- **Build steps 6-8 done** (Sonnet tests 76,830 tokens; local code about 16 min). 291 tests pass.
+- **Build steps 9-10 done** (Sonnet tests 75,403 tokens; local code about 9 min, one correction round). Full suite: 322 passed,
+  1 skipped (Linux Ctrl+C). Agent lint exit 0. Real run on Windows checked: scheduled frame, Enter, reconnect, refused
+  connection, three bad configurations.
+- **Build complete.** Claude tokens for the build: 265,276, all on tests.
+- Not verified: Linux and Python 3.12; Enter and Ctrl+C typed in a real Windows console.
+- Next: Windows CI job, QA, security review, docs, then the PR (Gate D).
+- Owner decision 2026-12-24: standard-tier agents run on local Ollama (`digi-sidl-worker:9b`) through
+  `scripts/local_worker.py`; Opus and Haiku stay on the Claude subscription. Trial passed: a small TDD task (9 tests,
+  plus 10 held-out cases) and a live check that writes outside the assigned path are refused.
