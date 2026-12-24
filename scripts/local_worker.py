@@ -1,11 +1,16 @@
 """Run one DIGI SIDL agent on a local Ollama model, in its own Claude Code process.
 
 The main session stays on the Claude subscription. The worker gets a cleaned environment and `--bare`, so it never
-sees the Claude login, and it may only contact a loopback address.
+gets the Claude login in its environment, and its model traffic may only go to a loopback address.
+
+This is NOT a sandbox. The limits stop mistakes, not a hostile model: a worker that can edit a test and run it can run any
+code as you. Give it only this project's own content, never web pages, vendor documents or outside pull requests.
 
 CLI:
-  local_worker.py run <agent> --brief FILE --write PATH [--write PATH ...] [--timeout SECONDS] [--max-turns N]
-        PATH is relative to the repo; end a folder with "/". Agents that have the Bash tool may only run pytest.
+  local_worker.py run <agent> --brief FILE --write PATH [--write PATH ...] [--test tests/FILE.py ...]
+                      [--timeout SECONDS] [--max-turns N]
+        PATH is relative to the repo; end a folder with "/". Agents that have the Bash tool may run only the full test
+        suite and the --test files, with fixed options.
         -> JSON {"status", "result", "served_model", "actual_tokens", "cache_read_tokens", "peak_context",
                  "duration_ms", "denied", "reason"}
         exit 0 done, 1 partial/blocked/failed, 2 refused (nothing was run)
@@ -24,14 +29,22 @@ import threading
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable
-from urllib.parse import urlsplit
 
 from lint_agents import _split_frontmatter
 from policy import load_policy, tier_for_agent
 
 ROOT = Path(__file__).resolve().parents[1]
-LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+# A strict pattern, because URL parsers disagree about odd input such as "http://evil.test\\@127.0.0.1".
+LOOPBACK_URL = re.compile(r"http://(localhost|127\.0\.0\.1|\[::1\]):[0-9]{1,5}/?")
 SAFE_PATH = re.compile(r"[A-Za-z0-9._/-]+")
+TEST_PATH = re.compile(r"tests/[A-Za-z0-9_]+\.py")
+# Files that set the worker's own rules, or that Git or Claude Code would run.
+PROTECTED = (".git", ".claude", "claude.md", "scripts/local_worker.py", "scripts/policy.py", "scripts/lint_agents.py",
+             "docs/sdlc/model-policy.yaml")
+# The only variables passed on, so that keys, tokens, proxies and interpreter options stay out.
+ENV_KEEP = {"PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "HOME", "HOMEDRIVE",
+            "HOMEPATH", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+            "PROGRAMW6432", "OS", "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "SHELL", "LANG", "LC_ALL"}
 STATUS_RE = re.compile(r"^[\s*`#-]*status[\s*`]*:[\s*`]*(done|blocked|partial)[\s*`.]*$", re.IGNORECASE | re.MULTILINE)
 # --bare provides only Read, Edit and Bash, whatever --tools asks for (checked 2026-12-24).
 WORKER_NOTE = """
@@ -39,7 +52,6 @@ WORKER_NOTE = """
 # Your tools in this session
 You have only Read, Edit and (if your role allows it) Bash. There is no Write, Glob or Grep tool.
 - To create a file, call Edit with the new file_path, an empty old_string, and the whole content as new_string.
-- Bash runs only `python -m pytest ...`. Never create files, list folders or change anything through Bash.
 - Edits work only in the paths your task assigns. If an edit is refused, do not try another way; report it.
 - End your reply with one line: status: done, status: blocked or status: partial.
 """
@@ -59,15 +71,13 @@ def check_config(policy: dict, agent: str) -> dict:
         raise WorkerError(str(exc)) from exc
     if tier not in cfg["tiers"]:
         raise WorkerError(f"{agent} is {tier} tier, which does not run locally")
-    url = urlsplit(cfg["url"])
-    if url.scheme != "http" or url.hostname not in LOOPBACK:
+    if not LOOPBACK_URL.fullmatch(cfg["url"]):
         raise WorkerError(f"local url must be a loopback http address, got '{cfg['url']}'")
     return cfg
 
 
 def worker_env(cfg: dict, base: dict) -> dict:
-    env = {k: v for k, v in base.items()
-           if not k.upper().startswith(("ANTHROPIC_", "CLAUDE", "OMNIROUTE_"))}
+    env = {k: v for k, v in base.items() if k.upper() in ENV_KEEP}
     env.update(ANTHROPIC_BASE_URL=cfg["url"], ANTHROPIC_AUTH_TOKEN="ollama",
                CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
     for tier in ("HAIKU", "SONNET", "OPUS"):
@@ -78,17 +88,41 @@ def worker_env(cfg: dict, base: dict) -> dict:
 def write_rule(path: str) -> str:
     """Permission rule allowing edits to one repo-relative file, or to a folder if it ends in '/'."""
     parts = PurePosixPath(path).parts
-    if not SAFE_PATH.fullmatch(path) or path.startswith("/") or not parts or ".." in parts:
+    # Windows ignores a trailing dot, so "CLAUDE.md." would be CLAUDE.md.
+    if not SAFE_PATH.fullmatch(path) or path.startswith("/") or not parts or any(p.endswith(".") for p in parts):
         raise WorkerError(f"unsafe write path '{path}'")
+    root = ROOT.resolve()
+    real = root.joinpath(*parts).resolve()  # follows links
+    if not real.is_relative_to(root):
+        raise WorkerError(f"unsafe write path '{path}': it leaves the repo")
+    for name in ("/".join(parts).lower(), real.relative_to(root).as_posix().lower()):
+        for guarded in PROTECTED:
+            if f"{name}/".startswith(f"{guarded}/") or guarded.startswith(f"{name}/"):
+                raise WorkerError(f"unsafe write path '{path}': it covers {guarded}")
     return f"Edit(/{'/'.join(parts)}{'/**' if path.endswith('/') else ''})"
 
 
-def build_command(claude: str, cfg: dict, tools: list[str], writes: list[str], prompt_file: str, max_turns: int) -> list[str]:
+def test_commands(tests: Iterable[str]) -> list[str]:
+    """The exact commands allowed. No wildcard: options such as --basetemp and --junitxml delete or overwrite files."""
+    for path in tests:
+        if not TEST_PATH.fullmatch(path):
+            raise WorkerError(f"unsafe test path '{path}'")
+    return ["python -m pytest -q", *(f"python -m pytest {options} {path}" for path in tests for options in ("-q", "-q -x", "-q -v"))]
+
+
+def worker_note(tests: Iterable[str]) -> str:
+    commands = "\n".join(f"  {c}" for c in test_commands(tests))
+    return (f"{WORKER_NOTE}- If you have Bash, it runs only these exact commands. Add nothing to them, not even a pipe:\n"
+            f"{commands}\n")
+
+
+def build_command(claude: str, cfg: dict, tools: list[str], writes: list[str], prompt_file: str, max_turns: int,
+                  tests: Iterable[str] = ()) -> list[str]:
     wanted = {"Edit" if t == "Write" else t for t in tools}
     tools = [t for t in ("Read", "Edit", "Bash") if t in wanted]
     rules = [write_rule(w) for w in writes]
     if "Bash" in tools:
-        rules.append("Bash(python -m pytest:*)")
+        rules += [f"Bash({command})" for command in test_commands(tests)]
     return [claude, "--bare", "-p", "--model", cfg["model"], "--tools", ",".join(tools),
             "--allowedTools", *rules, "--max-turns", str(max_turns), "--no-session-persistence",
             "--strict-mcp-config", "--append-system-prompt-file", prompt_file,
@@ -160,7 +194,7 @@ def find_claude() -> str:
     return str(exe) if exe.exists() else found
 
 
-def run(agent: str, brief: Path, writes: list[str], timeout: int, max_turns: int) -> dict:
+def run(agent: str, brief: Path, writes: list[str], timeout: int, max_turns: int, tests: Iterable[str] = ()) -> dict:
     cfg = check_config(load_policy(), agent)
     fm, body = _split_frontmatter((ROOT / ".claude" / "agents" / f"{agent}.md").read_text(encoding="utf-8"))
     tools = [t.strip() for t in str((fm or {}).get("tools") or "").split(",") if t.strip()]
@@ -169,9 +203,9 @@ def run(agent: str, brief: Path, writes: list[str], timeout: int, max_turns: int
         prompt = Path(tmp) / "prompt.md"
         # --bare skips CLAUDE.md, so the project rules are passed explicitly.
         prompt.write_text(body + "\n\n# Project rules (CLAUDE.md)\n" + (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
-                          + WORKER_NOTE,
+                          + worker_note(tests),
                           encoding="utf-8")
-        cmd = build_command(find_claude(), cfg, tools, writes, str(prompt), max_turns)
+        cmd = build_command(find_claude(), cfg, tools, writes, str(prompt), max_turns, tests)
         with (Path(tmp) / "err.txt").open("w+", encoding="utf-8", errors="replace") as err:
             started = time.monotonic()
             proc = subprocess.Popen(cmd, cwd=ROOT, env=worker_env(cfg, dict(os.environ)), stdin=subprocess.PIPE,
@@ -206,11 +240,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("agent")
     r.add_argument("--brief", required=True, type=Path)
     r.add_argument("--write", required=True, action="append")
+    r.add_argument("--test", action="append", default=[])
     r.add_argument("--timeout", type=int, default=3600)
     r.add_argument("--max-turns", type=int, default=40)
     a = ap.parse_args(argv)
     try:
-        out = run(a.agent, a.brief, a.write, a.timeout, a.max_turns)
+        out = run(a.agent, a.brief, a.write, a.timeout, a.max_turns, a.test)
     except (WorkerError, OSError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

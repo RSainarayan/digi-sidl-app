@@ -51,8 +51,9 @@ Local worker (owner decision 2026-12-24):
 1. Write the dispatch brief to a file outside the repo. Keep it self-contained and small (one build step, one or two
    source files, the exact design sections to read): the model has a 32k context.
 2. Run in the background, one at a time (one graphics card):
-   `python scripts/local_worker.py run <agent> --brief <file> --write <path> [--write <folder>/]`, listing only that
-   task's output paths. It prints JSON.
+   `python scripts/local_worker.py run <agent> --brief <file> --write <path> [--write <folder>/] [--test tests/<file>.py]`,
+   listing only that task's output paths and test files. It prints JSON. The worker is not a sandbox: never give it web
+   pages, vendor documents or any other content from outside this project.
 3. Record the row with `via=ollama`, `model` and `served_model` from the JSON, its `actual_tokens`, and the duration and
    cache reads in `notes`. No completion notification with `<usage>` arrives, so `parse-usage` does not apply.
 4. Treat the output as unreviewed. Read the diff, run the full test suite yourself, and check edge cases from the

@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -42,7 +43,8 @@ def test_premium_agent_is_refused():
         lw.check_config(P, "solution-architect")
 
 
-@pytest.mark.parametrize("url", ["https://example.com", "http://192.168.1.5:11434", "http://localhost.evil.com", "file:///x"])
+@pytest.mark.parametrize("url", ["https://example.com", "http://192.168.1.5:11434", "http://localhost.evil.com", "file:///x",
+                                 "http://evil.test\\@127.0.0.1:11434", "http://u@127.0.0.1:11434", "http://localhost:11434/x?y"])
 def test_non_loopback_url_is_refused(url):
     with pytest.raises(lw.WorkerError, match="loopback"):
         lw.check_config({**P, "local": {**LOCAL, "url": url}}, "backend-developer")
@@ -57,18 +59,55 @@ def test_env_never_carries_anthropic_credentials():
     assert {env[f"ANTHROPIC_DEFAULT_{t}_MODEL"] for t in ("HAIKU", "SONNET", "OPUS")} == {LOCAL["model"]}
 
 
+@pytest.mark.parametrize("url", ["http://localhost:11434", "http://127.0.0.1:11434/", "http://[::1]:11434"])
+def test_loopback_url_is_accepted(url):
+    assert lw.check_config({**P, "local": {**LOCAL, "url": url}}, "backend-developer")["url"] == url
+
+
+def test_env_passes_only_named_variables():
+    secrets = {k: "secret" for k in ("AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN", "OPENAI_API_KEY", "HTTP_PROXY",
+                                     "https_proxy", "NODE_OPTIONS", "PYTHONPATH", "PYTEST_ADDOPTS")}
+    env = lw.worker_env(LOCAL, {**secrets, "Path": "p", "SYSTEMROOT": "s", "TEMP": "t", "USERPROFILE": "u"})
+    assert "secret" not in env.values()
+    assert (env["Path"], env["SYSTEMROOT"], env["TEMP"], env["USERPROFILE"]) == ("p", "s", "t", "u")
+
+
+def allowed(cmd):
+    return cmd[cmd.index("--allowedTools") + 1:cmd.index("--max-turns")]
+
+
 def test_command_limits_writes_and_shell():
-    cmd = lw.build_command("claude", LOCAL, ["Read", "Write", "Bash"], ["simulator/", "tests/test_sim_config.py"], "p.txt", 40)
+    cmd = lw.build_command("claude", LOCAL, ["Read", "Write", "Bash"], ["simulator/", "tests/test_sim_config.py"], "p.txt", 40,
+                           ["tests/test_sim_config.py"])
     assert "--bare" in cmd
-    allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--max-turns")]
-    assert allowed == ["Edit(/simulator/**)", "Edit(/tests/test_sim_config.py)", "Bash(python -m pytest:*)"]
+    assert allowed(cmd) == [
+        "Edit(/simulator/**)", "Edit(/tests/test_sim_config.py)", "Bash(python -m pytest -q)",
+        "Bash(python -m pytest -q tests/test_sim_config.py)", "Bash(python -m pytest -q -x tests/test_sim_config.py)",
+        "Bash(python -m pytest -q -v tests/test_sim_config.py)"]
+
+
+def test_shell_rules_have_no_wildcard():
+    # A wildcard would allow pytest options that overwrite (--junitxml) or delete (--basetemp) files.
+    cmd = lw.build_command("claude", LOCAL, ["Bash"], ["docs/a.md"], "p.txt", 40, ["tests/test_a.py"])
+    assert not [r for r in allowed(cmd) if r.startswith("Bash") and "*" in r]
+
+
+@pytest.mark.parametrize("test", ["tests/a b.py", "tests/../x.py", "simulator/cli.py", "tests/", "-p", "tests/x.py --basetemp=.",
+                                  "tests/*.py", "tests/x.py\n"])
+def test_unsafe_test_paths_are_refused(test):
+    with pytest.raises(lw.WorkerError, match="test path"):
+        lw.build_command("claude", LOCAL, ["Bash"], ["docs/a.md"], "p.txt", 40, [test])
+
+
+def test_worker_is_told_the_exact_test_commands():
+    note = lw.worker_note(["tests/test_a.py"])
+    assert "python -m pytest -q -x tests/test_a.py" in note and "old_string" in note
 
 
 def test_only_tools_that_bare_mode_provides_are_requested():
     # --bare offers Read, Edit and Bash only (checked 2026-12-24); Edit also creates files.
     cmd = lw.build_command("claude", LOCAL, ["Read", "Glob", "Grep", "Write", "Bash"], ["docs/a.md"], "p.txt", 40)
     assert cmd[cmd.index("--tools") + 1] == "Read,Edit,Bash"
-    assert "old_string" in lw.WORKER_NOTE
 
 
 def test_command_without_bash_tool_gets_no_shell():
@@ -80,6 +119,32 @@ def test_command_without_bash_tool_gets_no_shell():
 def test_unsafe_write_paths_are_refused(path):
     with pytest.raises(lw.WorkerError, match="write path"):
         lw.write_rule(path)
+
+
+@pytest.mark.parametrize("path", [
+    ".git/hooks/", ".git/config", ".GIT/hooks/", ".claude/", ".claude/agents/x.md", "CLAUDE.md", "claude.md", "./CLAUDE.md",
+    "scripts/", "scripts/local_worker.py", "scripts/policy.py", "scripts/lint_agents.py", "docs/", "docs/sdlc/model-policy.yaml",
+    "CLAUDE.md.", ".git./hooks/"])
+def test_files_that_control_the_worker_are_refused(path):
+    with pytest.raises(lw.WorkerError, match="write path"):
+        lw.write_rule(path)
+
+
+@pytest.mark.parametrize("path", ["simulator/", "scripts/new_tool.py", "docs/sdlc/features/F-1/a.md", ".github/workflows/x.yml"])
+def test_ordinary_write_paths_are_allowed(path):
+    assert lw.write_rule(path).startswith("Edit(/" + path.rstrip("/"))
+
+
+def test_link_leaving_the_repo_is_refused(tmp_path, monkeypatch):
+    repo, outside = tmp_path / "repo", tmp_path / "outside"
+    repo.mkdir(), outside.mkdir()
+    if sys.platform == "win32":  # a junction needs no special rights
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(repo / "link"), str(outside)], check=True, capture_output=True)
+    else:
+        (repo / "link").symlink_to(outside)
+    monkeypatch.setattr(lw, "ROOT", repo)
+    with pytest.raises(lw.WorkerError, match="write path"):
+        lw.write_rule("link/")
 
 
 # --- reading the run --------------------------------------------------------------
