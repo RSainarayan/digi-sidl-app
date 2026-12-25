@@ -34,3 +34,4 @@ timestamp,feature_id,task,agent,tier,model,served_model,via,budget_tokens,actual
 2026-12-25T10:38:27+11:00,F-002-logger-inverter-simulator,security fix tests,backend-developer,standard,sonnet,,claude,45000,47315,done,22 new failing cases; duration 100.71s; 9 tool uses
 2026-12-25T10:41:13+11:00,F-002-logger-inverter-simulator,build security fixes 5-7 code,backend-developer,standard,digi-sidl-worker:9b,digi-sidl-worker:9b,ollama,0,12005,done,22 new cases pass first time; duration 108s; cache reads 48755; peak context 8916
 2026-12-25T10:41:13+11:00,F-002-logger-inverter-simulator,build Windows CI job,backend-developer,standard,digi-sidl-worker:9b,digi-sidl-worker:9b,ollama,0,3257,done,devops-engineer role; not run yet; duration 18s; cache reads 5187; peak context 2479
+2026-12-25T11:00:24+11:00,F-002-logger-inverter-simulator,8 docs and changelog,docs-release,cheap,haiku,,claude,20000,37992,done,example listener corrected after review; duration 46.65s; 5 tool uses

@@ -36,7 +36,7 @@ After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skippe
 | AC-5.3 | PASS | test_sim_sender::test_reconnects_after_listener_drops shows reconnect works after drop, later sends succeed | none |
 | AC-7.1 | PASS | test_sim_runner::test_once with errors={} returns code=0, sends [0] (one frame) | none |
 | AC-7.2 | PASS | test_sim_runner::test_once with errors={0:"ConnectionRefusedError"} returns code=1 (non-zero) | none |
-| AC-7.3 | PARTIAL | test_sim_runner::test_interrupt_during_send_returns_0_and_closes shows code=0, closes after KeyboardInterrupt; test_sim_e2e::test_ctrl_c_exits_cleanly_with_stdin_open would check SIGINT on Linux but was skipped, so it has not run | AC-7.3 cannot be run on Windows per test skip marker |
+| AC-7.3 | PARTIAL | test_sim_runner::test_interrupt_during_send_returns_0_and_closes shows code=0, closes after KeyboardInterrupt; test_sim_e2e::test_ctrl_c_exits_cleanly_with_stdin_open would check SIGINT on Linux but was skipped, so it has not run | Linux has not run. Windows checked by the orchestrator in a real console on 2026-12-25: Enter sends a frame; Ctrl+C gives exit code 0 and no trace, with and without a listener |
 
 **Missing edge cases:**
 - (none for AC-5.1: test_once_with_nothing_listening checks the target and time in the message)
@@ -78,5 +78,4 @@ After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skippe
 
 Extra check by the orchestrator: 77,760 samples (3 other seeds, 3 time offsets, 6 days) broke none of AC-3.7 to AC-3.11.
 
-**Verdict: INCOMPLETE.** 34 PASS, 2 PARTIAL, 1 NOT RUN, 0 FAIL. AC-6.2, AC-6.3 and AC-7.3 stay open until the tests run in CI and
-Ctrl+C is tried in a Windows console.
+**Verdict: INCOMPLETE.** 34 PASS, 2 PARTIAL, 1 NOT RUN, 0 FAIL. AC-6.2, AC-6.3 and AC-7.3 stay open until the tests run in CI.

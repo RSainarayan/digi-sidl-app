@@ -97,7 +97,9 @@ requirement text above.
 - **Security fixes done** (owner chose the seven recommended): M-2, L-1, L-2, L-4, L-6, L-7, I-1. Sonnet tests 47,315 tokens; local
   code about 2 min. 386 passed, 1 skipped. M-1, L-3, L-5, I-2 and I-3 stay open and documented. `seed` now has an upper limit.
 - **Windows CI job written** (`tests-windows` in `agents-lint.yml`, Python 3.12). Not run until the branch is pushed.
-- Next: docs, then push and the PR (Gate D).
+- **Docs done** (`docs/simulator.md`, `CHANGELOG.md`; Haiku, 37,992 tokens against 20,000), corrected after running them.
+- **Windows console checked:** Enter and Ctrl+C work in a real console. Linux and Python 3.12 wait for CI.
+- Next: PR and CI, then the owner's merge decision (Gate D).
 - Owner decision 2026-12-24: standard-tier agents run on local Ollama (`digi-sidl-worker:9b`) through
   `scripts/local_worker.py`; Opus and Haiku stay on the Claude subscription. Trial passed: a small TDD task (9 tests,
   plus 10 held-out cases) and a live check that writes outside the assigned path are refused.
