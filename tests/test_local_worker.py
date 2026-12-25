@@ -201,6 +201,7 @@ def test_report_survives_a_child_that_outlives_the_worker(tmp_path, monkeypatch)
                     f"print({final()!r}, flush=True)\n", encoding="utf-8")
     brief = tmp_path / "brief.md"
     brief.write_text("x", encoding="utf-8")
+    monkeypatch.setattr(lw, "find_claude", lambda: "claude")  # CI has no Claude Code
     monkeypatch.setattr(lw, "build_command", lambda *a: [sys.executable, str(fake)])
     out = lw.run("backend-developer", brief, ["docs/a.md"], timeout=30, max_turns=1)
     assert out["status"] == "done" and out["actual_tokens"] == 155
