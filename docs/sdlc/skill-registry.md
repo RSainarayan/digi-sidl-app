@@ -7,7 +7,7 @@ yet and may not all be installed in local Claude Code. The skill-router must con
 SKILL.md) before putting it in a brief, then set status to `read <date>`.
 
 **Update (2026-11-09, F-002):** the skill-router found and read the SKILL.md files below on disk under
-`C:\Users\shiva\.claude\plugins\synced\0fe19675-b803-4e51-8151-00b2646d5b8a_b5fb25ba-6c6b-4a69-a1f7-d462664d9b0d\`.
+`~\.claude\plugins\synced\<synced-folder>\`.
 Paths are listed after the table.
 
 | Skill | Phase(s) | Use | Status |
@@ -32,7 +32,7 @@ Paths are listed after the table.
 | engineering:deploy-checklist / fullstack-dev-skills:devops-engineer | DevOps | CI/CD, release checks. F-002 uses `fullstack-dev-skills:devops-engineer` for the optional CI job | read 2026-11-09 (devops-engineer) · deploy-checklist unread (seed) |
 | engineering:documentation | docs-release | README, runbook, changelog, principles for technical docs (F-002 docs-release) | read 2026-11-09 |
 
-## Paths (all under `C:\Users\shiva\.claude\plugins\synced\0fe19675-b803-4e51-8151-00b2646d5b8a_b5fb25ba-6c6b-4a69-a1f7-d462664d9b0d\`)
+## Paths (all under `~\.claude\plugins\synced\<synced-folder>\`)
 - product-management:write-spec → `product-management~g2\skills\write-spec\SKILL.md`
 - engineering:architecture → `engineering\skills\architecture\SKILL.md`
 - engineering:documentation → `engineering\skills\documentation\SKILL.md`

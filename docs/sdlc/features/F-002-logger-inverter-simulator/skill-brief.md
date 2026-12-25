@@ -5,7 +5,7 @@ Condensed in our own words; delivery agents should not load these skills themsel
 frontend-developer are skipped (no UI), so no brief is given for them.
 
 Base path used below (abbreviated as `<P>`):
-`C:\Users\shiva\.claude\plugins\synced\0fe19675-b803-4e51-8151-00b2646d5b8a_b5fb25ba-6c6b-4a69-a1f7-d462664d9b0d\`
+`~\.claude\plugins\synced\<synced-folder>\`
 
 ---
 

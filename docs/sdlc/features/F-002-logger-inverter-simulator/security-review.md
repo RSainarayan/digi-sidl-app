@@ -53,9 +53,8 @@ Agents without Bash (for example `docs-release`) cannot run code this way, so th
 ## Findings: local worker
 
 ### M-1 Medium: worker code runs with the owner's full access
-- **Location:** `scripts/local_worker.py:90-91`, `:177`. **Evidence:** follows from the design; not demonstrated with a live worker. `.claude/.credentials.json`,
-  `.aws/credentials`, `.ssh`, `.docker/config.json` and `.kube/config` exist in this user's home folder (existence
-  checked only, not opened).
+- **Location:** `scripts/local_worker.py:90-91`, `:177`. **Evidence:** follows from the design; not demonstrated with a live worker.
+  Login files that command-line tools keep in a user's home folder would be within reach.
 - **Impact:** a wrong or manipulated model could read, change or send anything the owner can. Likelihood is low today:
   inputs are the project's own files. The orchestrator reads the diff afterwards, but test code has already run by then,
   and a diff does not show files outside the repo, ignored files or `.git/hooks`.
