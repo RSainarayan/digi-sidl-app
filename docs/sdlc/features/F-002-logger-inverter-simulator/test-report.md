@@ -3,6 +3,9 @@ Full suite: python -m pytest -q -> 322 passed, 1 skipped in 13.45s
 
 After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skipped.
 
+CI passed at commit `2cffdf0` (Python 3.12, GitHub run 51778638787): Linux 387 passed, 0 skipped; Windows 386 passed,
+1 skipped (the Linux-only Ctrl+C test).
+
 ## Part 1, startup and settings
 
 | AC | Result | Evidence | Gap |
@@ -36,12 +39,12 @@ After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skippe
 | AC-5.3 | PASS | test_sim_sender::test_reconnects_after_listener_drops shows reconnect works after drop, later sends succeed | none |
 | AC-7.1 | PASS | test_sim_runner::test_once with errors={} returns code=0, sends [0] (one frame) | none |
 | AC-7.2 | PASS | test_sim_runner::test_once with errors={0:"ConnectionRefusedError"} returns code=1 (non-zero) | none |
-| AC-7.3 | PARTIAL | test_sim_runner::test_interrupt_during_send_returns_0_and_closes shows code=0, closes after KeyboardInterrupt; test_sim_e2e::test_ctrl_c_exits_cleanly_with_stdin_open would check SIGINT on Linux but was skipped, so it has not run | Linux has not run. Windows checked by the orchestrator in a real console on 2026-12-25: Enter sends a frame; Ctrl+C gives exit code 0 and no trace, with and without a listener |
+| AC-7.3 | PASS | test_sim_runner::test_interrupt_during_send_returns_0_and_closes shows code=0, closes after KeyboardInterrupt; test_sim_e2e::test_ctrl_c_exits_cleanly_with_stdin_open checks SIGINT and passed on Linux in CI. Windows checked by the orchestrator in a real console on 2026-12-25: Enter sends a frame; Ctrl+C gives exit code 0 and no trace, with and without a listener | none |
 
 **Missing edge cases:**
 - (none for AC-5.1: test_once_with_nothing_listening checks the target and time in the message)
 - AC-5.2 only covers ConnectionRefusedError for the failed send scenario, not TimeoutError or other network failures that might occur.
-- AC-7.3 is explicitly marked SKIP on Windows in test_sim_e2e.py (line 76), so cannot be verified on this platform; manual verification needed there.
+- AC-7.3 has no automated test on Windows (test_sim_e2e.py skips it there); it was checked by hand in a real console.
 
 ## Part 3, values and frame format
 
@@ -62,11 +65,10 @@ After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skippe
 | AC-4.2 | PASS | test_two_frames_one_byte_at_a_time (test_sim_encoder.py) - feeds stream byte-by-byte, asserts len(decoded)==2 | none |
 | AC-4.3 | PASS | test_added_format_and_changed_decimals (test_sim_cli.py) - monkeypatches ENCODERS["test-v2"], asserts received frame is b"v2 SIM0000001" | none |
 | AC-4.5 | PASS | test_shipped_file (test_sim_register_map.py) - loads SHIPPED file, asserts all 8 metrics have unit, register PLACEHOLDER-NN, and status=STATUS="⚠ needs verification" | none |
-| AC-6.3 | PARTIAL | test_stored_values (test_sim_golden.py) - runs on Windows, SHA-256 of frame matches GOLDEN digests; stored values checked against encode_simple_v1 output | Note: Windows only tested per platform, not CI |
+| AC-6.3 | PASS | test_stored_values (test_sim_golden.py) - passes on Windows and in CI on Linux and Windows; SHA-256 of frame matches GOLDEN digests; stored values checked against encode_simple_v1 output | none |
 
 **Missing edge cases:**
 - AC-3.4 does not test the boundary case at exactly midnight transition or when commissioning_date is far in the future affecting the 3-day range.
-- AC-6.3 has only been run on Windows; CI environment was not tested in this session per instruction "For AC-6.3 only Windows has been run: say so."
 
 
 ## Part 4, Windows, CI and verdict
@@ -74,8 +76,8 @@ After the security fixes (2026-12-25), the full suite gives 386 passed, 1 skippe
 | AC | Result | Evidence | Gap |
 |----|--------|----------|-----|
 | AC-6.1 | PASS | Clean checkout on Windows 11, Python 3.14: 322 passed, 1 skipped in 14.01s (run by the orchestrator) | none |
-| AC-6.2 | NOT RUN | No CI run of this branch yet | needs the CI job |
+| AC-6.2 | PASS | CI run 51778638787: `python -m pytest -q` passed on Linux and Windows | none |
 
 Extra check by the orchestrator: 77,760 samples (3 other seeds, 3 time offsets, 6 days) broke none of AC-3.7 to AC-3.11.
 
-**Verdict: INCOMPLETE.** 34 PASS, 2 PARTIAL, 1 NOT RUN, 0 FAIL. AC-6.2, AC-6.3 and AC-7.3 stay open until the tests run in CI.
+**Verdict: PASS.** 37 PASS, 0 FAIL. AC-6.2, AC-6.3 and AC-7.3 were closed by the orchestrator after CI passed.
