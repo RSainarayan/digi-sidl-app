@@ -28,7 +28,8 @@ def test_create_refuses_existing(tmp_path):
         create_feature(tmp_path, "F-001-a")
 
 
-def test_cli_new_creates_folder(tmp_path, capsys):
+def test_cli_new_creates_folder(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(features, "branch_feature_ids", lambda repo: [])  # ignore this repo's real feat/F-* branches
     assert features.main(["--dir", str(tmp_path), "new", "Hello dashboard"]) == 0
     out = capsys.readouterr().out.strip()
     assert out == "F-001-hello-dashboard"

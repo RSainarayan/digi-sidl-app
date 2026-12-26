@@ -1,0 +1,12 @@
+# Example settings. Every value shown is the default.
+host = "127.0.0.1"
+port = 19000
+interval_minutes = 5
+serial = "SIM0000001"
+seed = 1
+utc_offset = "+00:00"
+commissioning_date = 2026-01-01
+format = "simple-v1"
+
+# register_map = "my_register_map.toml"
+# Without register_map, the map shipped with the simulator is used. A relative path starts from this file's folder.

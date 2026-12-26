@@ -1,0 +1,55 @@
+[[metric]]
+name = "ac_power"
+unit = "W"
+decimals = 0
+register = "PLACEHOLDER-01"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "daily_energy"
+unit = "kWh"
+decimals = 3
+register = "PLACEHOLDER-02"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "total_energy"
+unit = "kWh"
+decimals = 3
+register = "PLACEHOLDER-03"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "pv_voltage"
+unit = "V"
+decimals = 1
+register = "PLACEHOLDER-04"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "pv_current"
+unit = "A"
+decimals = 2
+register = "PLACEHOLDER-05"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "grid_voltage"
+unit = "V"
+decimals = 1
+register = "PLACEHOLDER-06"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "grid_frequency"
+unit = "Hz"
+decimals = 2
+register = "PLACEHOLDER-07"
+status = "⚠ needs verification"
+
+[[metric]]
+name = "temperature"
+unit = "degC"
+decimals = 1
+register = "PLACEHOLDER-08"
+status = "⚠ needs verification"

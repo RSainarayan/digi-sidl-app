@@ -22,7 +22,7 @@ from pathlib import Path
 DEFAULT_LEDGER = Path(__file__).resolve().parents[1] / "docs" / "sdlc" / "token-ledger.csv"
 COLUMNS = ("timestamp", "feature_id", "task", "agent", "tier", "model", "served_model",
            "via", "budget_tokens", "actual_tokens", "status", "notes")
-VIA = {"omniroute", "claude"}  # claude = Claude subscription direct; omniroute = Kimi backup
+VIA = {"omniroute", "claude", "ollama"}  # Claude subscription direct; Kimi backup; local Ollama worker
 STATUS = {"done", "blocked", "partial", "failed"}
 TIERS = {"cheap", "standard", "premium"}
 REQUIRED_NONEMPTY = ("timestamp", "feature_id", "task", "agent", "tier", "model")
@@ -126,6 +126,9 @@ def record_dispatch(path: Path, policy: dict, row: dict) -> int:
         return EXIT_INVALID
     if str(row.get("via")) == "omniroute" and not is_served_model_allowed(policy, str(row.get("served_model") or "")):
         print(f"NOT_ALLOWED: served model '{row.get('served_model')}' is not in allowed_served_models")
+        return EXIT_NOT_ALLOWED
+    if str(row.get("via")) == "ollama" and row.get("served_model") not in (policy.get("local") or {}).get("allowed_served_models", []):
+        print(f"NOT_ALLOWED: served model '{row.get('served_model')}' is not in local.allowed_served_models")
         return EXIT_NOT_ALLOWED
     if over_budget(row):
         print(f"OVER_BUDGET: {row['agent']} used {row['actual_tokens']} of {row['budget_tokens']}")
